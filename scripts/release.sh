@@ -28,4 +28,6 @@ if xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
 else
   echo "warning: no notarytool profile \"$profile\"; $dmg is signed but not notarized" >&2
 fi
+# A copy under a fixed name lets download links point at the latest release.
+cp "$dmg" dist/Earshot.dmg
 echo "$dmg"

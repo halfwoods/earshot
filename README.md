@@ -6,7 +6,7 @@
 
 A free menu-bar app that notices when a call starts, transcribes both sides live with Apple's on-device speech recognition, and files a Markdown note in your vault when you hang up.
 
-[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0.1.0-1f6feb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/halfwoods/earshot/releases/latest/download/Earshot-0.1.0.dmg)
+[![Download for Mac](https://img.shields.io/github/v/release/halfwoods/earshot?style=for-the-badge&logo=apple&logoColor=white&label=Download%20for%20Mac&color=1f6feb)](https://github.com/halfwoods/earshot/releases/latest/download/Earshot.dmg)
 
 ![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-555?logo=apple) ![Apple silicon](https://img.shields.io/badge/Apple_silicon-M1%2B-555) ![Notarized](https://img.shields.io/badge/notarized-by_Apple-2ea44f) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
@@ -45,7 +45,7 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 
 ## Install
 
-1. Download `Earshot-<version>.dmg` from the [latest release](https://github.com/halfwoods/earshot/releases/latest).
+1. Download [Earshot.dmg](https://github.com/halfwoods/earshot/releases/latest/download/Earshot.dmg) from the latest release.
 2. Open it and drag **Earshot** into **Applications**.
 3. Open Earshot from Applications. A waveform icon appears in the menu bar and the setup walkthrough opens.
 
