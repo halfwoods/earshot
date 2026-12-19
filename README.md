@@ -1,0 +1,157 @@
+# Earshot
+
+Earshot is a free macOS menu-bar app that transcribes your calls on your Mac and saves each one as a note in your Obsidian vault.
+
+- **It notices calls.** When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with **Transcribe**.
+- **It transcribes on your Mac.** Your side (microphone) and the other side (system audio) are transcribed live with Apple's on-device speech recognition. No audio is saved and nothing is sent to a server.
+- **It files the note.** When the call ends, Earshot writes a Markdown note into your vault, named after the Apple Calendar event, with the attendees as `[[links]]`.
+- **It works with Claude.** Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.
+
+**[Download the latest version](../../releases/latest)**
+
+## Requirements
+
+- A Mac with Apple Silicon (M1 or later).
+- macOS 14.2 or later. macOS 26 or later gives the best transcription, from Apple's newer speech engine.
+- [Obsidian](https://obsidian.md), or any folder you want the notes in.
+- English calls.
+
+## Install
+
+1. Download `Earshot-<version>.dmg` from the [latest release](../../releases/latest).
+2. Open it and drag **Earshot** into **Applications**.
+3. Open Earshot from Applications. A waveform icon appears in the menu bar and the setup walkthrough opens.
+
+If macOS says Earshot can't be opened because it can't check it for malicious software, open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** next to Earshot.
+
+## Setup
+
+The walkthrough takes about two minutes. You can run it again from the menu bar with **Set up Earshot…**.
+
+1. **Obsidian.** Pick your vault from the list Earshot finds, or choose any folder. Calls go in a `Calls` folder inside it; you can rename that folder.
+2. **Calendar.** Earshot reads **Apple Calendar** to name notes and list attendees. If your meetings are in Google Calendar or Outlook, add that account in **System Settings → Internet Accounts** and turn on **Calendars**, then check your meetings appear in the Calendar app. Then allow Earshot to read your calendar.
+   Call detection works without a calendar. Without one, notes are named after the call app and have no attendees.
+3. **Permissions.** Allow notifications, the microphone, system audio recording and speech recognition. Earshot only listens after you choose **Transcribe**.
+4. **Claude** (optional). See [Use your calls with Claude](#use-your-calls-with-claude).
+
+## How a call works
+
+1. A call starts and Earshot shows **Zoom call detected** (or the name of the app). Choose **Transcribe**, or click the notification.
+2. The menu-bar icon fills in while Earshot transcribes.
+3. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note in Obsidian. You can also choose **Stop** in the menu bar at any time.
+
+If you choose **Not now**, Earshot won't ask again for that call. For browser calls it waits five minutes before asking again, so dictation in a browser doesn't keep triggering it.
+
+## What a note looks like
+
+`Calls/2026-12-19 1430 Acme renewal.md`:
+
+```markdown
+---
+type: call-transcript
+title: "Acme renewal"
+date: 2026-12-19
+start: "14:30"
+end: "15:02"
+duration: 32m
+app: "Zoom"
+attendees:
+  - "[[Jane Smith]]"
+  - "[[Sam Lee]]"
+  - "ops@acme.com"
+tags: [call]
+---
+
+# Acme renewal — 2026-12-19 14:30
+
+**Them** [00:04]: Hi, thanks for making the time.
+
+**Me** [00:07]: Of course. Shall we start with where things are?
+```
+
+- **Me** is you (your microphone) and **Them** is everyone else (system audio).
+- Attendees with a name become links, so each person's page in Obsidian lists every call with them in its backlinks. Attendees known only by email stay as plain text.
+- If Apple's speech recognition stops during a call, the note is marked `status: incomplete` and keeps everything up to that point.
+
+## Use your calls with Claude
+
+Earshot includes a small read-only [MCP](https://modelcontextprotocol.io) server. It gives Claude four tools: `list_calls` (filter by date or attendee), `get_call`, `search_calls` and `latest_call`. It can't change, delete or send anything.
+
+### Claude Desktop
+
+Open Earshot's **Settings → Claude** and choose **Add Earshot to Claude Desktop**, then quit and reopen Claude Desktop. Ask things like:
+
+- "What did Jane say about pricing in last week's calls?"
+- "Summarize my latest call and list the action items."
+
+### Claude Code
+
+Run once in Terminal:
+
+```bash
+claude mcp add --scope user earshot -- "/Applications/Earshot.app/Contents/MacOS/Earshot" --mcp
+```
+
+### Scheduled tasks: meeting notes and people pages
+
+Claude can process calls on a schedule. In the Claude desktop app, start a Claude Code session in your vault folder, paste one of these prompts, and ask Claude to make it a scheduled task. **Settings → Claude** has copy buttons for both. Scheduled tasks run while your Mac is awake and Claude is open.
+
+**Meeting notes, every weekday evening:**
+
+> Every weekday at 6 pm: use the Earshot tools to list today's calls. For each call that doesn't yet have a note in "Meeting notes/", read its transcript with get_call and write "Meeting notes/<the transcript's file name>.md" containing: a short summary, decisions made, and action items with owners. Link back to the transcript with [[Calls/<the transcript's file name>]] and copy its attendees property. Never edit the transcripts in "Calls/".
+
+**People pages, every Friday:**
+
+> Every Friday at 5 pm: use the Earshot tools to list this week's calls. For each attendee written as an [[Obsidian link]] whose name is plain text (no "/", "\", ":" or leading "."; skip any other name), make sure "People/<name>.md" exists, creating it with a "## Calls" heading if not. Under "## Calls", add one line per call they were on that isn't listed yet: the call's link ([[Calls/<file name>]]), its date, and a one-sentence summary of what was discussed with them. Only create or edit files directly inside "People/", don't change anything else on a person's page, and never edit the transcripts in "Calls/".
+
+## Privacy
+
+- Transcription runs on your Mac with Apple's speech recognition. Audio is held in memory for a few seconds while it's transcribed, then discarded. It is never written to disk.
+- Notes are plain files in the folder you choose. Earshot has no account, server or analytics.
+- Earshot reads your calendar only to name the note and list attendees.
+- Some places require everyone on a call to agree to it being recorded or transcribed. Earshot only transcribes after you choose **Transcribe**; telling the other people is up to you.
+
+## Limitations
+
+- Everyone on the other end is labelled **Them**; Earshot doesn't tell remote speakers apart.
+- Without headphones, the other side's voice can reach your microphone. Earshot drops most of these repeats, but headphones give the cleanest transcript.
+- Earshot transcribes all system audio during a call, so music or videos playing at the same time end up in the note.
+- Browser calls are detected when a browser was in front as the microphone came on, which can occasionally fire on dictation or voice memos.
+
+## Build from source
+
+Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```bash
+xcodegen generate
+```
+
+```bash
+xcodebuild -project Earshot.xcodeproj -scheme Earshot -configuration Debug -derivedDataPath build build
+```
+
+```bash
+open build/Build/Products/Debug/Earshot.app
+```
+
+`project.yml` signs with the maintainer's Developer ID. To build your own copy, change `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY`, or set `CODE_SIGN_IDENTITY` to `-` for a local ad-hoc build (macOS will ask for permissions again after each rebuild).
+
+Run the rule tests (call detection, hang-up detection, note format):
+
+```bash
+./scripts/test.sh
+```
+
+Build a release DMG (notarized when a `notarytool` profile named `earshot` exists):
+
+```bash
+./scripts/release.sh
+```
+
+## How it's built
+
+Earshot is a native SwiftUI menu-bar app with no dependencies beyond macOS. `Earshot/System/` holds the low-level parts: Core Audio capture, Apple Speech, mic and app monitoring, hang-up detection and notifications. The rest of `Earshot/` holds the call-detection rules, Calendar matching, the note writer, setup and the MCP server.
+
+## License
+
+[MIT](LICENSE)

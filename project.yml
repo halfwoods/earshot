@@ -1,0 +1,45 @@
+name: Earshot
+options:
+  bundleIdPrefix: com.halfwoods
+  deploymentTarget:
+    macOS: "14.2"
+  createIntermediateGroups: true
+settings:
+  base:
+    # The capture and speech code relies on the Swift 5 language mode's concurrency checking.
+    SWIFT_VERSION: "5.0"
+    ARCHS: arm64
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Earshot:
+    type: application
+    platform: macOS
+    sources:
+      - path: Earshot
+    info:
+      path: Earshot/Info.plist
+      properties:
+        CFBundleDisplayName: Earshot
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: MIT License
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSMicrophoneUsageDescription: Earshot transcribes your side of a call when you choose Transcribe.
+        NSAudioCaptureUsageDescription: Earshot transcribes the other side of a call when you choose Transcribe.
+        NSSpeechRecognitionUsageDescription: Earshot turns call audio into text on this Mac.
+        NSCalendarsFullAccessUsageDescription: Earshot names each call note after its calendar event and links the attendees.
+    entitlements:
+      path: Earshot/Earshot.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+        com.apple.security.personal-information.calendars: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.halfwoods.earshot
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        DEVELOPMENT_TEAM: 6NN8SZF6G7
+        OTHER_CODE_SIGN_FLAGS: --timestamp

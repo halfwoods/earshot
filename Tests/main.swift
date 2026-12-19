@@ -1,0 +1,88 @@
+import Foundation
+var failures = 0
+func check(_ ok: Bool, _ label: String) { print(ok ? "PASS" : "FAIL", label); if !ok { failures += 1 } }
+let t0 = Date(timeIntervalSince1970: 1_000_000)
+func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+
+// Native app with mic on → prompt
+var m = DetectionMachine()
+_ = m.appLaunched("us.zoom.xos", now: at(0))
+var a = m.micChanged(true, now: at(1))
+check(a.count == 1 && { if case .show(let p) = a[0] { return p.appName == "Zoom" && !p.isBrowser } else { return false } }(), "Zoom + mic prompts")
+// Mic off → cooldown, Zoom still running → extended, then ends with withdraw
+_ = m.micChanged(false, now: at(10))
+check(m.tick(now: at(54)).isEmpty, "no end before 45 s")
+check(m.tick(now: at(56)).isEmpty, "extends while Zoom runs")
+check(m.tick(now: at(56 + 151)) == [.withdraw(promptId: "detect:1")], "ends after extended cooldown")
+
+// Mic back on during cooldown → same call, no new prompt
+m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0)); _ = m.micChanged(true, now: at(1))
+_ = m.micChanged(false, now: at(5)); a = m.micChanged(true, now: at(20))
+check(a.isEmpty, "mic back during cooldown doesn't re-prompt")
+
+// Dismissing a native prompt holds off the next one for 60 s
+m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0)); _ = m.micChanged(true, now: at(1))
+m.dismissed(promptId: "detect:1", now: at(2))
+_ = m.appTerminated("us.zoom.xos")  // call over → idle
+_ = m.micChanged(false, now: at(3)); _ = m.appLaunched("us.zoom.xos", now: at(4))
+check(m.micChanged(true, now: at(40)).isEmpty, "native debounce blocks within 60 s")
+_ = m.appTerminated("us.zoom.xos"); _ = m.micChanged(false, now: at(41)); _ = m.appLaunched("us.zoom.xos", now: at(42))
+check(m.micChanged(true, now: at(70)).count == 1, "native prompts again after 60 s")
+
+// Browser frontmost → medium prompt; stale browser → none
+m = DetectionMachine(); _ = m.appActivated("com.google.Chrome", now: at(0))
+a = m.micChanged(true, now: at(1))
+check({ if case .show(let p) = a.first { return p.isBrowser && p.appName == "Chrome" } else { return false } }(), "frontmost browser prompts")
+m = DetectionMachine(); _ = m.appActivated("com.google.Chrome", now: at(0)); _ = m.appActivated("com.apple.Notes", now: at(2))
+check(m.micChanged(true, now: at(5)).count == 1, "browser within 10 s counts")
+m = DetectionMachine(); _ = m.appActivated("com.google.Chrome", now: at(0)); _ = m.appActivated("com.apple.Notes", now: at(2))
+check(m.micChanged(true, now: at(20)).isEmpty, "stale browser doesn't count")
+
+// FaceTime gated: open but not frontmost → no; activated while mic live → prompt
+m = DetectionMachine(); _ = m.appLaunched("com.apple.FaceTime", now: at(0)); _ = m.appActivated("com.apple.Notes", now: at(0))
+check(m.micChanged(true, now: at(30)).isEmpty, "background FaceTime doesn't claim mic")
+check(m.appActivated("com.apple.FaceTime", now: at(31)).count == 1, "FaceTime brought forward prompts")
+
+// Recording suppresses prompts
+m = DetectionMachine(); m.recording = true; _ = m.appLaunched("us.zoom.xos", now: at(0))
+check(m.micChanged(true, now: at(1)).isEmpty, "no prompts while recording")
+
+// App quit withdraws prompt
+m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0)); _ = m.micChanged(true, now: at(1))
+check(m.appTerminated("us.zoom.xos") == [.withdraw(promptId: "detect:1")], "quitting app withdraws prompt")
+
+// CallEndRule
+func snap(_ i: Bool, _ o: Bool, count: Int32 = 1, running: Bool = true, valid: Bool = true) -> CallEndRule.Snapshot {
+    .init(inputActive: i, outputActive: o, matchingProcessCount: count, appRunning: running, valid: valid) }
+var r = CallEndRule()
+check(r.update(snap(false, false), now: at(0)) == nil, "unarmed silence never ends")
+check(r.update(snap(false, false), now: at(100)) == nil, "still unarmed")
+_ = r.update(snap(true, true), now: at(101))
+check(r.update(snap(false, false), now: at(102)) == nil, "quiet starts timer")
+check(r.update(snap(false, false, valid: false), now: at(110)) == nil, "invalid snapshot resets")
+check(r.update(snap(false, false), now: at(111)) == nil, "timer restarts")
+check(r.update(snap(false, false), now: at(125)) == nil, "14 s not enough")
+check(r.update(snap(false, false), now: at(126)) == .appWentQuiet, "15 s quiet ends")
+r = CallEndRule(); _ = r.update(snap(true, true), now: at(0))
+check(r.update(snap(false, false, count: 0, running: false), now: at(1)) == .appQuit, "quit ends at once")
+
+// Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
+let echoInput = [
+    Segment(speaker: .them, startMs: 10_000, endMs: 13_000, text: "Can you send the contract by Friday?"),
+    Segment(speaker: .me, startMs: 10_400, endMs: 13_200, text: "can you send the contract by friday"),
+    Segment(speaker: .me, startMs: 14_000, endMs: 15_000, text: "Yes, I can send it Friday."),
+    Segment(speaker: .me, startMs: 40_000, endMs: 42_000, text: "Can you send the contract by Friday?"),
+]
+let kept = EchoFilter.removeEchoes(from: echoInput)
+check(kept.count == 3 && !kept.contains { $0.startMs == 10_400 }, "echo filter drops only the nearby repeat")
+
+// Attendee names from invites can't carry path segments into links
+check(NoteWriter.link(for: Attendee(name: "../../.zshrc", email: nil)) == "[[zshrc]]", "path segments stripped from attendee link")
+check(NoteWriter.link(for: Attendee(name: "a/b:c", email: nil)) == "[[abc]]", "separators stripped from attendee link")
+
+// Note with calendar
+let cal = CalendarMatch(title: "Acme: renewal \"Q1\"", attendees: [Attendee(name: "Jane Smith", email: "jane@acme.com"), Attendee(name: nil, email: "ops@acme.com"), Attendee(name: "Sam [Ops] Lee", email: nil)])
+let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], recognizerFailed: false)
+let url = try NoteWriter.save(tr, to: URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Calls"))
+print(url.lastPathComponent); print(try String(contentsOf: url, encoding: .utf8))
+exit(failures == 0 ? 0 : 1)

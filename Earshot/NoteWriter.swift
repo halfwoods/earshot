@@ -1,0 +1,147 @@
+import Foundation
+
+enum NoteWriter {
+    /// Writes the note into the vault, or into Application Support when the
+    /// vault isn't set or can't be reached. Returns where it landed.
+    static func save(_ transcript: CallTranscript, to callsFolder: URL?) throws -> URL {
+        let markdown = render(transcript)
+        let name = fileName(for: transcript)
+        if let folder = callsFolder {
+            do {
+                return try write(markdown, named: name, in: folder)
+            } catch {
+                NSLog("[Earshot] Vault write failed, saving locally: \(error.localizedDescription)")
+            }
+        }
+        return try write(markdown, named: name, in: fallbackFolder())
+    }
+
+    static func render(_ transcript: CallTranscript) -> String {
+        let day = format(transcript.startedAt, "yyyy-MM-dd")
+        let start = format(transcript.startedAt, "HH:mm")
+        let minutes = max(1, Int(transcript.endedAt.timeIntervalSince(transcript.startedAt) / 60))
+        var lines = ["---", "type: call-transcript"]
+        if let calendar = transcript.calendar {
+            lines.append("title: \(yaml(calendar.title))")
+        }
+        lines += [
+            "date: \(day)",
+            "start: \"\(start)\"",
+            "end: \"\(format(transcript.endedAt, "HH:mm"))\"",
+            "duration: \(minutes)m",
+            "app: \(yaml(transcript.app))",
+        ]
+        let attendees = transcript.calendar?.attendees ?? []
+        if !attendees.isEmpty {
+            lines.append("attendees:")
+            lines += attendees.map { "  - \(yaml(link(for: $0)))" }
+        }
+        if transcript.recognizerFailed {
+            lines.append("status: incomplete")
+        }
+        lines += ["tags: [call]", "---", "", "# \(title(of: transcript)) — \(day) \(start)", ""]
+        if transcript.recognizerFailed {
+            lines += ["> Apple Speech stopped during this call, so the transcript ends early.", ""]
+        }
+        if transcript.segments.isEmpty {
+            lines.append("_No speech was transcribed._")
+        }
+        for turn in turns(transcript.segments) {
+            lines.append("**\(turn.speaker.rawValue)** [\(timestamp(turn.startMs))]: \(turn.text)")
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Consecutive segments from one speaker read as a single turn.
+    private static func turns(_ segments: [Segment]) -> [Segment] {
+        var result: [Segment] = []
+        for segment in segments {
+            if let last = result.last, last.speaker == segment.speaker {
+                result[result.count - 1] = Segment(
+                    speaker: last.speaker,
+                    startMs: last.startMs,
+                    endMs: segment.endMs,
+                    text: last.text + " " + segment.text
+                )
+            } else {
+                result.append(segment)
+            }
+        }
+        return result
+    }
+
+    private static func timestamp(_ ms: UInt64) -> String {
+        let seconds = ms / 1000
+        let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60)
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+    }
+
+    private static func title(of transcript: CallTranscript) -> String {
+        transcript.calendar?.title ?? "\(transcript.app) call"
+    }
+
+    private static func fileName(for transcript: CallTranscript) -> String {
+        let name = transcript.calendar?.title ?? transcript.app
+        let safe = clean(name, removing: "/\\:*?\"<>|#^[]").prefix(80)
+        return "\(format(transcript.startedAt, "yyyy-MM-dd HHmm")) \(safe)"
+    }
+
+    /// Attendees with a name become Obsidian links, so each person's page
+    /// lists their calls in its backlinks. Email-only attendees stay plain
+    /// text rather than creating pages named after addresses.
+    static func link(for attendee: Attendee) -> String {
+        if let name = attendee.name {
+            // Names come from whoever sent the invite, and Claude's people-pages
+            // task turns them into file names, so no path characters survive.
+            let target = clean(name, removing: "[]#^|\\/:")
+                .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            if !target.isEmpty { return "[[\(target)]]" }
+        }
+        return attendee.email ?? ""
+    }
+
+    private static func clean(_ text: String, removing characters: String) -> String {
+        text.components(separatedBy: CharacterSet(charactersIn: characters))
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A double-quoted YAML scalar, safe for titles with colons or quotes.
+    private static func yaml(_ value: String) -> String {
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: " ")
+        return "\"\(escaped)\""
+    }
+
+    /// Writes to a temporary file first so Obsidian never sees a half-written note.
+    private static func write(_ markdown: String, named name: String, in folder: URL) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var target = folder.appendingPathComponent("\(name).md")
+        var copy = 2
+        while fm.fileExists(atPath: target.path) {
+            target = folder.appendingPathComponent("\(name) (\(copy)).md")
+            copy += 1
+        }
+        let temp = folder.appendingPathComponent(".\(UUID().uuidString).tmp")
+        try markdown.write(to: temp, atomically: false, encoding: .utf8)
+        try fm.moveItem(at: temp, to: target)
+        return target
+    }
+
+    static func fallbackFolder() throws -> URL {
+        try FileManager.default
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Earshot/Notes", isDirectory: true)
+    }
+
+    private static func format(_ date: Date, _ pattern: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = pattern
+        return formatter.string(from: date)
+    }
+}
