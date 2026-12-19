@@ -47,7 +47,7 @@ enum NoteWriter {
             lines.append("_No speech was transcribed._")
         }
         for turn in turns(transcript.segments) {
-            lines.append("**\(turn.speaker.rawValue)** [\(timestamp(turn.startMs))]: \(turn.text)")
+            lines.append("**\(turn.speaker.rawValue)** [\(timestamp(turn.startMs))]: \(singleLine(turn.text))")
             lines.append("")
         }
         return lines.joined(separator: "\n")
@@ -78,11 +78,11 @@ enum NoteWriter {
     }
 
     private static func title(of transcript: CallTranscript) -> String {
-        transcript.calendar?.title ?? "\(transcript.app) call"
+        singleLine(transcript.calendar?.title ?? "\(transcript.app) call")
     }
 
     private static func fileName(for transcript: CallTranscript) -> String {
-        let name = transcript.calendar?.title ?? transcript.app
+        let name = singleLine(transcript.calendar?.title ?? transcript.app)
         let safe = clean(name, removing: "/\\:*?\"<>|#^[]").prefix(80)
         return "\(format(transcript.startedAt, "yyyy-MM-dd HHmm")) \(safe)"
     }
@@ -94,11 +94,25 @@ enum NoteWriter {
         if let name = attendee.name {
             // Names come from whoever sent the invite, and Claude's people-pages
             // task turns them into file names, so no path characters survive.
-            let target = clean(name, removing: "[]#^|\\/:")
+            let target = clean(singleLine(name), removing: "[]#^|\\/:")
                 .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
             if !target.isEmpty { return "[[\(target)]]" }
         }
-        return attendee.email ?? ""
+        guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
+        return email
+    }
+
+    /// Calendar addresses come from invites too, so anything that isn't a
+    /// plain address is dropped rather than written into the note.
+    private static let plainEmail = #/[A-Za-z0-9_%+\-][A-Za-z0-9._%+\-]*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/#
+
+    /// Calendar titles and names can carry line breaks that would otherwise
+    /// start new Markdown lines, such as fake headings or speaker turns.
+    static func singleLine(_ text: String) -> String {
+        text.components(separatedBy: CharacterSet.newlines.union(.controlCharacters))
+            .joined(separator: " ")
+            .split(separator: " ", omittingEmptySubsequences: true)
+            .joined(separator: " ")
     }
 
     private static func clean(_ text: String, removing characters: String) -> String {
@@ -109,10 +123,9 @@ enum NoteWriter {
 
     /// A double-quoted YAML scalar, safe for titles with colons or quotes.
     private static func yaml(_ value: String) -> String {
-        let escaped = value
+        let escaped = singleLine(value)
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: " ")
         return "\"\(escaped)\""
     }
 

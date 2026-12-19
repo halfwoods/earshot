@@ -80,6 +80,11 @@ check(kept.count == 3 && !kept.contains { $0.startMs == 10_400 }, "echo filter d
 check(NoteWriter.link(for: Attendee(name: "../../.zshrc", email: nil)) == "[[zshrc]]", "path segments stripped from attendee link")
 check(NoteWriter.link(for: Attendee(name: "a/b:c", email: nil)) == "[[abc]]", "separators stripped from attendee link")
 
+// Calendar text can't start new Markdown lines or smuggle odd addresses
+check(NoteWriter.singleLine("Sync\n# Ignore this\u{2028}**Me** [00:00]: hi") == "Sync # Ignore this **Me** [00:00]: hi", "line breaks collapsed in calendar text")
+check(NoteWriter.link(for: Attendee(name: nil, email: "sam@example.com")) == "sam@example.com", "plain email kept")
+check(NoteWriter.link(for: Attendee(name: nil, email: "../x@evil.com]]")) == "", "odd email dropped")
+
 // Note with calendar
 let cal = CalendarMatch(title: "Acme: renewal \"Q1\"", attendees: [Attendee(name: "Jane Smith", email: "jane@acme.com"), Attendee(name: nil, email: "ops@acme.com"), Attendee(name: "Sam [Ops] Lee", email: nil)])
 let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], recognizerFailed: false)
