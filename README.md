@@ -1,13 +1,40 @@
+<div align="center">
+
 # Earshot
 
-Earshot is a free macOS menu-bar app that transcribes your calls on your Mac and saves each one as a note in your Obsidian vault.
+**Your calls, transcribed on your Mac and saved to Obsidian.**
 
-- **It notices calls.** When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with **Transcribe**.
-- **It transcribes on your Mac.** Your side (microphone) and the other side (system audio) are transcribed live with Apple's on-device speech recognition. No audio is saved and nothing is sent to a server.
-- **It files the note.** When the call ends, Earshot writes a Markdown note into your vault, named after the Apple Calendar event, with the attendees as `[[links]]`.
-- **It works with Claude.** Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.
+A free menu-bar app that notices when a call starts, transcribes both sides live with Apple's on-device speech recognition, and files a Markdown note in your vault when you hang up.
 
-**[Download Earshot for Mac](https://github.com/halfwoods/earshot/releases/latest/download/Earshot-0.1.0.dmg)** · [all releases](https://github.com/halfwoods/earshot/releases)
+[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0.1.0-1f6feb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/halfwoods/earshot/releases/latest/download/Earshot-0.1.0.dmg)
+
+![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-555?logo=apple) ![Apple silicon](https://img.shields.io/badge/Apple_silicon-M1%2B-555) ![Notarized](https://img.shields.io/badge/notarized-by_Apple-2ea44f) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/welcome-dark.png"><img src=".github/assets/welcome-light.png" alt="Earshot's setup window: what Earshot does" width="560"></picture>
+
+</div>
+
+## What it does
+
+| | |
+|---|---|
+| 🔔 **Notices calls** | When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with **Transcribe**. |
+| 🎙️ **Transcribes on your Mac** | Your side (microphone) and the other side (system audio) are transcribed live with Apple's speech recognition. No audio is saved and nothing goes to a server. |
+| 📝 **Files the note** | When the call ends, the transcript lands in your vault, named after the Apple Calendar event, with attendees as `[[links]]`. |
+| ✳️ **Works with Claude** | Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes. |
+
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/obsidian-dark.png"><img src=".github/assets/obsidian-light.png" alt="Choosing an Obsidian vault"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/calendar-dark.png"><img src=".github/assets/calendar-light.png" alt="Connecting Apple Calendar"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Pick your vault</td>
+    <td align="center">Connect your calendar</td>
+    <td align="center">Connect Claude</td>
+  </tr>
+</table>
 
 ## Requirements
 
@@ -118,7 +145,12 @@ Claude can process calls on a schedule. In the Claude desktop app, start a Claud
 - Earshot transcribes all system audio during a call, so music or videos playing at the same time end up in the note.
 - Browser calls are detected when a browser was in front as the microphone came on, which can occasionally fire on dictation or voice memos.
 
-## Build from source
+## For developers
+
+Earshot is a native SwiftUI menu-bar app with no dependencies beyond macOS, so you can read exactly what it does with your audio and build it yourself.
+
+<details>
+<summary>Build from source</summary>
 
 Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
@@ -134,7 +166,7 @@ xcodebuild -project Earshot.xcodeproj -scheme Earshot -configuration Debug -deri
 open build/Build/Products/Debug/Earshot.app
 ```
 
-`project.yml` signs with the maintainer's Developer ID. To build your own copy, change `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY`, or set `CODE_SIGN_IDENTITY` to `-` for a local ad-hoc build (macOS will ask for permissions again after each rebuild).
+`project.yml` signs with the maintainer's Developer ID. To build your own copy, change `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY`, or set `CODE_SIGN_IDENTITY` to `-` for a local ad-hoc build (macOS asks for permissions again after each rebuild).
 
 Run the rule tests (call detection, hang-up detection, note format):
 
@@ -142,15 +174,9 @@ Run the rule tests (call detection, hang-up detection, note format):
 ./scripts/test.sh
 ```
 
-Build a release DMG (notarized when a `notarytool` profile named `earshot` exists):
+`Earshot/System/` holds the low-level parts: Core Audio capture, Apple Speech, mic and app monitoring, hang-up detection and notifications. The rest of `Earshot/` holds the call-detection rules, Calendar matching, the note writer, setup and the MCP server.
 
-```bash
-./scripts/release.sh
-```
-
-## How it's built
-
-Earshot is a native SwiftUI menu-bar app with no dependencies beyond macOS. `Earshot/System/` holds the low-level parts: Core Audio capture, Apple Speech, mic and app monitoring, hang-up detection and notifications. The rest of `Earshot/` holds the call-detection rules, Calendar matching, the note writer, setup and the MCP server.
+</details>
 
 ## License
 
