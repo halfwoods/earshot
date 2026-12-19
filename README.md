@@ -10,18 +10,18 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 
 ![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-555?logo=apple) ![Apple silicon](https://img.shields.io/badge/Apple_silicon-M1%2B-555) ![Notarized](https://img.shields.io/badge/notarized-by_Apple-2ea44f) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/welcome-dark.png"><img src=".github/assets/welcome-light.png" alt="Earshot's setup window: what Earshot does" width="560"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/welcome-dark.png"><img src=".github/assets/welcome-light.png" alt="Earshot's setup window: what Earshot does" width="480"></picture>
 
 </div>
 
 ## What it does
 
-| | |
-|---|---|
-| 🔔 **Notices calls** | When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with **Transcribe**. |
-| 🎙️ **Transcribes on your Mac** | Your side (microphone) and the other side (system audio) are transcribed live with Apple's speech recognition. No audio is saved and nothing goes to a server. |
-| 📝 **Files the note** | When the call ends, the transcript lands in your vault, named after the Apple Calendar event, with attendees as `[[links]]`. |
-| ✳️ **Works with Claude** | Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes. |
+<table>
+  <tr><td width="26%">🔔 <b>Notices calls</b></td><td>When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with <b>Transcribe</b>.</td></tr>
+  <tr><td width="26%">🎙️ <b>Transcribes on your Mac</b></td><td>Your side (microphone) and the other side (system audio) are transcribed live with Apple's speech recognition. No audio is saved and nothing goes to a server.</td></tr>
+  <tr><td width="26%">📝 <b>Files the note</b></td><td>When the call ends, the transcript lands in your vault, named after the Apple Calendar event, with attendees as <code>[[links]]</code>.</td></tr>
+  <tr><td width="26%">✳️ <b>Works with Claude</b></td><td>Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.</td></tr>
+</table>
 
 <table>
   <tr>
