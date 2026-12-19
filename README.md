@@ -2,9 +2,9 @@
 
 # Earshot
 
-**Your calls, transcribed on your Mac and saved to Obsidian.**
+**Your calls, transcribed on your Mac and saved as notes, in Obsidian or any folder.**
 
-A free menu-bar app that notices when a call starts, transcribes both sides live with Apple's on-device speech recognition, and files a Markdown note in your vault when you hang up.
+A free menu-bar app that notices when a call starts, transcribes both sides live with Apple's on-device speech recognition, and saves a Markdown note when you hang up: into your Obsidian vault, or into any folder if you don't use Obsidian.
 
 <a href="https://github.com/halfwoods/earshot/releases/latest/download/Earshot.dmg"><img src="https://img.shields.io/github/v/release/halfwoods/earshot?style=for-the-badge&logo=apple&logoColor=white&label=Download%20for%20Mac&color=1f6feb" alt="Download for Mac" width="410"></a>
 
@@ -19,18 +19,18 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 <table>
   <tr><td width="26%">🔔 <b>Notices calls</b></td><td>When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with <b>Transcribe</b>.</td></tr>
   <tr><td width="26%">🎙️ <b>Transcribes on your Mac</b></td><td>Your side (microphone) and the other side (system audio) are transcribed live with Apple's speech recognition. No audio is saved and nothing goes to a server.</td></tr>
-  <tr><td width="26%">📝 <b>Files the note</b></td><td>When the call ends, the transcript lands in your vault, named after the Apple Calendar event, with attendees as <code>[[links]]</code>.</td></tr>
+  <tr><td width="26%">📝 <b>Files the note</b></td><td>When the call ends, the transcript is saved as a Markdown note named after the Apple Calendar event, listing the attendees. In an Obsidian vault, attendees become <code>[[links]]</code>.</td></tr>
   <tr><td width="26%">✳️ <b>Works with Claude</b></td><td>Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.</td></tr>
 </table>
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/obsidian-dark.png"><img src=".github/assets/obsidian-light.png" alt="Choosing an Obsidian vault"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/notes-dark.png"><img src=".github/assets/notes-light.png" alt="Choosing where to save notes: an Obsidian vault or a folder"></picture></td>
     <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/calendar-dark.png"><img src=".github/assets/calendar-light.png" alt="Connecting Apple Calendar"></picture></td>
     <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
   </tr>
   <tr>
-    <td align="center">Pick your vault</td>
+    <td align="center">Pick a vault or folder</td>
     <td align="center">Connect your calendar</td>
     <td align="center">Connect Claude</td>
   </tr>
@@ -40,7 +40,7 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 
 - A Mac with Apple Silicon (M1 or later).
 - macOS 14.2 or later. macOS 26 or later gives the best transcription, from Apple's newer speech engine.
-- [Obsidian](https://obsidian.md), or any folder you want the notes in.
+- Optional: [Obsidian](https://obsidian.md). Without it, notes go in any folder you choose.
 - English calls.
 
 ## Install
@@ -55,7 +55,9 @@ Earshot is signed with a Developer ID and notarized by Apple, so it opens like a
 
 The walkthrough takes about two minutes. You can run it again from the menu bar with **Set up Earshot…**.
 
-1. **Obsidian.** Pick your vault from the list Earshot finds, or choose any folder. Calls go in a `Calls` folder inside it; you can rename that folder.
+1. **Notes.** Choose where notes go:
+   - **An Obsidian vault:** pick your vault from the list Earshot finds, or choose its folder. Calls go in a `Calls` folder inside it; you can rename that folder.
+   - **A folder:** no Obsidian needed. Notes go straight into the folder you choose (`~/Documents/Earshot` to start with), and open in your default app for Markdown files.
 2. **Calendar.** Earshot reads **Apple Calendar** to name notes and list attendees. If your meetings are in Google Calendar or Outlook, add that account in **System Settings → Internet Accounts** and turn on **Calendars**, then check your meetings appear in the Calendar app. Then allow Earshot to read your calendar.
    Call detection works without a calendar. Without one, notes are named after the call app and have no attendees.
 3. **Permissions.** Allow notifications, the microphone, system audio recording and speech recognition. Earshot only listens after you choose **Transcribe**.
@@ -65,7 +67,7 @@ The walkthrough takes about two minutes. You can run it again from the menu bar 
 
 1. A call starts and Earshot shows **Zoom call detected** (or the name of the app). Choose **Transcribe**, or click the notification.
 2. The menu-bar icon fills in while Earshot transcribes.
-3. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note in Obsidian. You can also choose **Stop** in the menu bar at any time.
+3. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note (in Obsidian if you use a vault). You can also choose **Stop** in the menu bar at any time.
 
 If Earshot quits or crashes, or the Mac shuts down, during a call, the transcript up to that point isn't lost. The next time Earshot opens, it saves that note, marked as incomplete, and shows **Recovered an unfinished call**.
 
@@ -99,7 +101,7 @@ tags: [call]
 ```
 
 - **Me** is you (your microphone) and **Them** is everyone else (system audio).
-- Attendees with a name become links, so each person's page in Obsidian lists every call with them in its backlinks. Attendees known only by email stay as plain text.
+- In an Obsidian vault, attendees with a name become links, so each person's page lists every call with them in its backlinks. In a plain folder they're written as names. Attendees known only by email stay as plain text.
 - If Apple's speech recognition stops during a call, the note is marked `status: incomplete` and keeps everything up to that point.
 
 ## Use your calls with Claude
@@ -123,15 +125,15 @@ claude mcp add --scope user earshot -- "/Applications/Earshot.app/Contents/MacOS
 
 ### Scheduled tasks: meeting notes and people pages
 
-Claude can process calls on a schedule. In the Claude desktop app, start a Claude Code session in your vault folder, paste one of these prompts, and ask Claude to make it a scheduled task. **Settings → Claude** has copy buttons for both. Scheduled tasks run while your Mac is awake and Claude is open.
+Claude can process calls on a schedule. In the Claude desktop app, start a Claude Code session in your notes folder, paste one of these prompts, and ask Claude to make it a scheduled task. **Settings → Claude** has copy buttons for both. The versions below are for a vault with calls in `Calls`; the copy buttons give the right version for your setup, including plain Markdown links for a folder. Scheduled tasks run while your Mac is awake and Claude is open.
 
 **Meeting notes, every weekday evening:**
 
-> Every weekday at 6 pm: use the Earshot tools to list today's calls. For each call that doesn't yet have a note in "Meeting notes/", read its transcript with get_call and write "Meeting notes/<the transcript's file name>.md" containing: a short summary, decisions made, and action items with owners. Link back to the transcript with [[Calls/<the transcript's file name>]] and copy its attendees property. Never edit the transcripts in "Calls/".
+> Every weekday at 6 pm: use the Earshot tools to list today's calls. For each call that doesn't yet have a note in "Meeting notes/", read its transcript with get_call and write "Meeting notes/<the transcript's file name>.md" containing: a short summary, decisions made, and action items with owners. Link back to the transcript with [[Calls/<the transcript's file name>]] and copy its attendees property. Never edit Earshot's transcripts (notes with "type: call-transcript").
 
 **People pages, every Friday:**
 
-> Every Friday at 5 pm: use the Earshot tools to list this week's calls. For each attendee written as an [[Obsidian link]] whose name is plain text (no "/", "\", ":" or leading "."; skip any other name), make sure "People/<name>.md" exists, creating it with a "## Calls" heading if not. Under "## Calls", add one line per call they were on that isn't listed yet: the call's link ([[Calls/<file name>]]), its date, and a one-sentence summary of what was discussed with them. Only create or edit files directly inside "People/", don't change anything else on a person's page, and never edit the transcripts in "Calls/".
+> Every Friday at 5 pm: use the Earshot tools to list this week's calls. For each attendee listed by name (the name inside the brackets if it's written as a [[link]]; skip email addresses, and any name containing "/", "\" or ":" or starting with "."), make sure "People/<name>.md" exists, creating it with a "## Calls" heading if not. Under "## Calls", add one line per call they were on that isn't listed yet: a link to the call ([[Calls/<the transcript's file name>]]), its date, and a one-sentence summary of what was discussed with them. Only create or edit files directly inside "People/", don't change anything else on a person's page, and never edit Earshot's transcripts (notes with "type: call-transcript").
 
 ## Privacy
 

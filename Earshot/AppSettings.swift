@@ -3,13 +3,27 @@ import ServiceManagement
 
 final class AppSettings: ObservableObject {
     private enum Key {
-        static let vaultPath = "vaultPath"
+        /// Named from when notes could only go to a vault; kept so existing setups carry over.
+        static let folderPath = "vaultPath"
+        static let destination = "destination"
         static let subfolder = "subfolder"
         static let hasCompletedSetup = "hasCompletedSetup"
     }
 
-    @Published var vaultPath: String? {
-        didSet { UserDefaults.standard.set(vaultPath, forKey: Key.vaultPath) }
+    /// Notes are the same Markdown either way; a vault adds attendee links
+    /// and opens notes in Obsidian.
+    enum Destination: String {
+        case obsidian
+        case folder
+    }
+
+    @Published var destination: Destination {
+        didSet { UserDefaults.standard.set(destination.rawValue, forKey: Key.destination) }
+    }
+
+    /// The vault, or the plain folder that notes go straight into.
+    @Published var folderPath: String? {
+        didSet { UserDefaults.standard.set(folderPath, forKey: Key.folderPath) }
     }
 
     @Published var subfolder: String {
@@ -31,29 +45,48 @@ final class AppSettings: ObservableObject {
     }
 
     init() {
-        vaultPath = UserDefaults.standard.string(forKey: Key.vaultPath)
+        let savedFolder = UserDefaults.standard.string(forKey: Key.folderPath)
+        folderPath = savedFolder
+        destination = UserDefaults.standard.string(forKey: Key.destination).flatMap(Destination.init)
+            ?? (savedFolder != nil || Self.obsidianInstalled ? .obsidian : .folder)
         subfolder = UserDefaults.standard.string(forKey: Key.subfolder) ?? "Calls"
         hasCompletedSetup = UserDefaults.standard.bool(forKey: Key.hasCompletedSetup)
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
+    var usesObsidian: Bool { destination == .obsidian }
+
     var callsFolder: URL? {
-        guard let vaultPath else { return nil }
-        let vault = URL(fileURLWithPath: vaultPath, isDirectory: true)
+        guard let folderPath else { return nil }
+        let folder = URL(fileURLWithPath: folderPath, isDirectory: true)
+        guard usesObsidian else { return folder }
         let trimmed = subfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        return trimmed.isEmpty ? vault : vault.appendingPathComponent(trimmed, isDirectory: true)
+        return trimmed.isEmpty ? folder : folder.appendingPathComponent(trimmed, isDirectory: true)
     }
 
-    func chooseVault() {
+    /// The vault's subfolder for calls, as Claude's prompts refer to it.
+    var callsSubfolder: String {
+        usesObsidian ? subfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) : ""
+    }
+
+    static var defaultFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Earshot", isDirectory: true)
+    }
+
+    static var obsidianInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "md.obsidian") != nil
+    }
+
+    func chooseFolder() {
         let panel = NSOpenPanel()
-        panel.message = "Choose your Obsidian vault folder"
+        panel.message = usesObsidian ? "Choose your Obsidian vault folder" : "Choose a folder for your call notes"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
-            vaultPath = url.path
+            folderPath = url.path
         }
     }
 

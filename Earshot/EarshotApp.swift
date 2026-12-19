@@ -54,8 +54,8 @@ private struct MenuContent: View {
         }
 
         Divider()
-        if state.settings.vaultPath == nil {
-            Text("Choose a vault in Settings")
+        if state.settings.folderPath == nil {
+            Text("Choose where to save notes in Settings")
         }
         SettingsLink { Text("Settings…") }
             .keyboardShortcut(",")

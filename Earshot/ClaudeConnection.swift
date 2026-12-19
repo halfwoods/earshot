@@ -50,16 +50,24 @@ enum ClaudeConnection {
     }
 
     /// Prompts for Claude scheduled tasks. Claude reads calls through the
-    /// MCP tools and writes notes into the vault folder the task runs in.
-    static func meetingNotesPrompt(folder: String) -> String {
+    /// MCP tools and writes notes into the notes folder the task runs in.
+    /// Transcripts are recognised by their type property, so the prompts
+    /// work wherever the transcripts sit.
+    static func meetingNotesPrompt(obsidian: Bool, subfolder: String) -> String {
         """
-        Every weekday at 6 pm: use the Earshot tools to list today's calls. For each call that doesn't yet have a note in "Meeting notes/", read its transcript with get_call and write "Meeting notes/<the transcript's file name>.md" containing: a short summary, decisions made, and action items with owners. Link back to the transcript with [[\(folder)/<the transcript's file name>]] and copy its attendees property. Never edit the transcripts in "\(folder)/".
+        Every weekday at 6 pm: use the Earshot tools to list today's calls. For each call that doesn't yet have a note in "Meeting notes/", read its transcript with get_call and write "Meeting notes/<the transcript's file name>.md" containing: a short summary, decisions made, and action items with owners. Link back to the transcript with \(transcriptLink(obsidian: obsidian, subfolder: subfolder)) and copy its attendees property. Never edit Earshot's transcripts (notes with "type: call-transcript").
         """
     }
 
-    static func attendeesPrompt(folder: String) -> String {
+    static func attendeesPrompt(obsidian: Bool, subfolder: String) -> String {
         """
-        Every Friday at 5 pm: use the Earshot tools to list this week's calls. For each attendee written as an [[Obsidian link]] whose name is plain text (no "/", "\\", ":" or leading "."; skip any other name), make sure "People/<name>.md" exists, creating it with a "## Calls" heading if not. Under "## Calls", add one line per call they were on that isn't listed yet: the call's link ([[\(folder)/<file name>]]), its date, and a one-sentence summary of what was discussed with them. Only create or edit files directly inside "People/", don't change anything else on a person's page, and never edit the transcripts in "\(folder)/".
+        Every Friday at 5 pm: use the Earshot tools to list this week's calls. For each attendee listed by name (the name inside the brackets if it's written as a [[link]]; skip email addresses, and any name containing "/", "\\" or ":" or starting with "."), make sure "People/<name>.md" exists, creating it with a "## Calls" heading if not. Under "## Calls", add one line per call they were on that isn't listed yet: a link to the call (\(transcriptLink(obsidian: obsidian, subfolder: subfolder))), its date, and a one-sentence summary of what was discussed with them. Only create or edit files directly inside "People/", don't change anything else on a person's page, and never edit Earshot's transcripts (notes with "type: call-transcript").
         """
+    }
+
+    private static func transcriptLink(obsidian: Bool, subfolder: String) -> String {
+        obsidian
+            ? "[[\(subfolder.isEmpty ? "" : subfolder + "/")<the transcript's file name>]]"
+            : "a relative Markdown link to the transcript's file"
     }
 }

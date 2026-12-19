@@ -64,7 +64,7 @@ final class CallJournal: @unchecked Sendable {
 
     /// Saves a note for every call that was cut off, and returns where they
     /// landed. A file whose note can't be saved stays for the next launch.
-    static func recoverAll(from folder: URL? = nil, to callsFolder: URL?) -> [URL] {
+    static func recoverAll(from folder: URL? = nil, to callsFolder: URL?, obsidianLinks: Bool) -> [URL] {
         guard let folder = folder ?? (try? defaultFolder()),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         else { return [] }
@@ -76,7 +76,7 @@ final class CallJournal: @unchecked Sendable {
                 continue
             }
             do {
-                notes.append(try NoteWriter.save(transcript, to: callsFolder))
+                notes.append(try NoteWriter.save(transcript, to: callsFolder, obsidianLinks: obsidianLinks))
                 try? FileManager.default.removeItem(at: file)
             } catch {
                 NSLog("[Earshot] Couldn't save a recovered call: \(error.localizedDescription)")

@@ -1,22 +1,23 @@
 import Foundation
 
 enum NoteWriter {
-    /// Writes the note into the vault, or into Application Support when the
-    /// vault isn't set or can't be reached. Returns where it landed.
-    static func save(_ transcript: CallTranscript, to callsFolder: URL?) throws -> URL {
-        let markdown = render(transcript)
+    /// Writes the note into the chosen folder, or into Application Support
+    /// when none is set or it can't be reached. Returns where it landed.
+    /// `obsidianLinks` writes attendees as [[links]] rather than plain names.
+    static func save(_ transcript: CallTranscript, to callsFolder: URL?, obsidianLinks: Bool) throws -> URL {
+        let markdown = render(transcript, obsidianLinks: obsidianLinks)
         let name = fileName(for: transcript)
         if let folder = callsFolder {
             do {
                 return try write(markdown, named: name, in: folder)
             } catch {
-                NSLog("[Earshot] Vault write failed, saving locally: \(error.localizedDescription)")
+                NSLog("[Earshot] Notes folder write failed, saving locally: \(error.localizedDescription)")
             }
         }
         return try write(markdown, named: name, in: fallbackFolder())
     }
 
-    static func render(_ transcript: CallTranscript) -> String {
+    static func render(_ transcript: CallTranscript, obsidianLinks: Bool) -> String {
         let day = format(transcript.startedAt, "yyyy-MM-dd")
         let start = format(transcript.startedAt, "HH:mm")
         let minutes = max(1, Int(transcript.endedAt.timeIntervalSince(transcript.startedAt) / 60))
@@ -34,7 +35,7 @@ enum NoteWriter {
         let attendees = transcript.calendar?.attendees ?? []
         if !attendees.isEmpty {
             lines.append("attendees:")
-            lines += attendees.map { "  - \(yaml(link(for: $0)))" }
+            lines += attendees.map { "  - \(yaml(obsidianLinks ? link(for: $0) : name(of: $0)))" }
         }
         if transcript.endedEarly != nil {
             lines.append("status: incomplete")
@@ -102,6 +103,17 @@ enum NoteWriter {
             let target = clean(singleLine(name), removing: "[]#^|\\/:")
                 .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
             if !target.isEmpty { return "[[\(target)]]" }
+        }
+        guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
+        return email
+    }
+
+    /// Outside Obsidian a link would show as literal brackets, so attendees
+    /// are written as their names.
+    static func name(of attendee: Attendee) -> String {
+        if let name = attendee.name {
+            let plain = singleLine(name)
+            if !plain.isEmpty { return plain }
         }
         guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
         return email

@@ -49,10 +49,11 @@ final class AppState: ObservableObject {
         case .show(let prompt):
             prompts[prompt.id] = prompt
             let title = prompt.isBrowser ? "Call detected in \(prompt.appName)" : "\(prompt.appName) call detected"
+            let body = settings.usesObsidian ? "Transcribe it into Obsidian?" : "Transcribe it into your notes?"
             notices.async {
                 _ = MeetingNotifier.shared.show(
                     title: title,
-                    body: "Transcribe it into Obsidian?",
+                    body: body,
                     route: prompt.id,
                     joinAction: false
                 )
@@ -128,9 +129,10 @@ final class AppState: ObservableObject {
         callEndWatcher?.stop()
         callEndWatcher = nil
         let callsFolder = settings.callsFolder
+        let obsidianLinks = settings.usesObsidian
         worker.async {
             let transcript = session.finish()
-            let result = Result { try NoteWriter.save(transcript, to: callsFolder) }
+            let result = Result { try NoteWriter.save(transcript, to: callsFolder, obsidianLinks: obsidianLinks) }
             Task { @MainActor in
                 CallDetector.shared.setRecording(false)
                 if callEnded { CallDetector.shared.callEnded() }
@@ -151,8 +153,9 @@ final class AppState: ObservableObject {
     /// its own journal.
     private func recoverUnfinishedCalls() {
         let callsFolder = settings.callsFolder
+        let obsidianLinks = settings.usesObsidian
         worker.async {
-            let notes = CallJournal.recoverAll(to: callsFolder)
+            let notes = CallJournal.recoverAll(to: callsFolder, obsidianLinks: obsidianLinks)
             guard let last = notes.last else { return }
             Task { @MainActor in
                 self.lastNote = last
@@ -171,13 +174,13 @@ final class AppState: ObservableObject {
     }
 
     /// Opens the note in Obsidian when it's inside the vault, and in the
-    /// default Markdown app otherwise.
+    /// default Markdown app otherwise (including in folder mode).
     private func open(note: URL) {
         var components = URLComponents()
         components.scheme = "obsidian"
         components.host = "open"
         components.queryItems = [URLQueryItem(name: "path", value: note.path)]
-        let inVault = settings.vaultPath.map { note.path.hasPrefix($0) } ?? false
+        let inVault = settings.usesObsidian && (settings.folderPath.map { note.path.hasPrefix($0) } ?? false)
         if inVault, let url = components.url, NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
             NSWorkspace.shared.open(url)
         } else {

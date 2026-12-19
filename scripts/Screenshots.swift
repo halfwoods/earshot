@@ -94,12 +94,13 @@ swap(Bundle.self, #selector(getter: Bundle.executableURL), #selector(getter: Bun
 swap(FileManager.self, #selector(getter: FileManager.homeDirectoryForCurrentUser), #selector(getter: FileManager.sampleHomeDirectory))
 
 UserDefaults.standard.set(NSHomeDirectory() + "/Documents/Work", forKey: "vaultPath")
+UserDefaults.standard.set("obsidian", forKey: "destination")
 UserDefaults.standard.set("Calls", forKey: "subfolder")
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
-let shots: [(Int, String)] = [(0, "welcome"), (1, "obsidian"), (2, "calendar"), (4, "claude")]
+let shots: [(Int, String)] = [(0, "welcome"), (1, "notes"), (2, "calendar"), (4, "claude")]
 MainActor.assumeIsolated {
     for (step, name) in shots {
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {

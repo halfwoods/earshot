@@ -4,39 +4,67 @@ import UserNotifications
 
 // MARK: - Sections shared by Settings and the setup walkthrough
 
-struct VaultSection: View {
+struct NotesSection: View {
     @ObservedObject var settings: AppSettings
     private let knownVaults = AppSettings.obsidianVaults()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Earshot saves each call as a Markdown note in your Obsidian vault.")
-            if !knownVaults.isEmpty {
+            Text("Earshot saves each call as a Markdown note: a plain text file you can open in Obsidian or any text editor.")
+            Picker("Save notes to", selection: Binding(
+                get: { settings.destination },
+                set: { choose($0) }
+            )) {
+                Text("An Obsidian vault").tag(AppSettings.Destination.obsidian)
+                Text("A folder").tag(AppSettings.Destination.folder)
+            }
+            .pickerStyle(.segmented)
+
+            if settings.usesObsidian, !knownVaults.isEmpty {
                 Picker("Vault", selection: Binding(
-                    get: { settings.vaultPath ?? "" },
-                    set: { settings.vaultPath = $0.isEmpty ? nil : $0 }
+                    get: { settings.folderPath ?? "" },
+                    set: { settings.folderPath = $0.isEmpty ? nil : $0 }
                 )) {
                     Text("Choose a vault").tag("")
                     ForEach(knownVaults, id: \.path) { vault in
                         Text(vault.lastPathComponent).tag(vault.path)
                     }
-                    if let path = settings.vaultPath, !knownVaults.contains(where: { $0.path == path }) {
+                    if let path = settings.folderPath, !knownVaults.contains(where: { $0.path == path }) {
                         Text((path as NSString).lastPathComponent).tag(path)
                     }
                 }
             }
             HStack {
-                Text(settings.vaultPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "No vault chosen")
-                    .foregroundStyle(settings.vaultPath == nil ? .secondary : .primary)
+                Text(settings.folderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? (settings.usesObsidian ? "No vault chosen" : "No folder chosen"))
+                    .foregroundStyle(settings.folderPath == nil ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
-                Button(knownVaults.isEmpty ? "Choose folder…" : "Other folder…") { settings.chooseVault() }
+                Button(settings.usesObsidian && !knownVaults.isEmpty ? "Other folder…" : "Choose folder…") { settings.chooseFolder() }
             }
-            TextField("Folder for calls", text: $settings.subfolder)
-            Text("Notes go in \(settings.subfolder.isEmpty ? "the top of the vault" : "“\(settings.subfolder)” inside the vault"), created on the first call. No Obsidian plugin is needed.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            if settings.usesObsidian {
+                TextField("Folder for calls", text: $settings.subfolder)
+                Text("Notes go in \(settings.subfolder.isEmpty ? "the top of the vault" : "“\(settings.subfolder)” inside the vault"), created on the first call, with attendees as links. No Obsidian plugin is needed.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Notes go straight into this folder, created on the first call. Clicking **Call saved** opens the note in your default app for Markdown files.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Switching starts from a sensible folder for the new choice rather than
+    /// keeping a vault as a plain folder, or the other way round.
+    private func choose(_ destination: AppSettings.Destination) {
+        guard destination != settings.destination else { return }
+        settings.destination = destination
+        switch destination {
+        case .obsidian:
+            settings.folderPath = knownVaults.count == 1 ? knownVaults[0].path : nil
+        case .folder:
+            settings.folderPath = AppSettings.defaultFolder.path
         }
     }
 }
@@ -187,10 +215,10 @@ struct ClaudeSection: View {
 
             GroupBox("Scheduled tasks") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Claude can turn transcripts into meeting notes, or file calls by attendee, on a schedule. In the Claude desktop app, start a Claude Code session in your vault folder, paste one of these, and ask Claude to make it a scheduled task.")
+                    Text("Claude can turn transcripts into meeting notes, or file calls by attendee, on a schedule. In the Claude desktop app, start a Claude Code session in your notes folder, paste one of these, and ask Claude to make it a scheduled task.")
                         .font(.callout)
-                    copyable(ClaudeConnection.meetingNotesPrompt(folder: settings.subfolder), label: "Copy meeting-notes prompt")
-                    copyable(ClaudeConnection.attendeesPrompt(folder: settings.subfolder), label: "Copy people-pages prompt")
+                    copyable(ClaudeConnection.meetingNotesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy meeting-notes prompt")
+                    copyable(ClaudeConnection.attendeesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy people-pages prompt")
                     Text("Scheduled tasks run while your Mac is awake and Claude is open.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -240,7 +268,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
-                VaultSection(settings: settings)
+                NotesSection(settings: settings)
                 Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
             }
             .padding(20)
@@ -294,7 +322,7 @@ private struct SetupView: View {
     let close: () -> Void
     @State private var step = 0
 
-    private let titles = ["Welcome", "Obsidian", "Calendar", "Permissions", "Claude", "Done"]
+    private let titles = ["Welcome", "Notes", "Calendar", "Permissions", "Claude", "Done"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -316,7 +344,7 @@ private struct SetupView: View {
                 if step < titles.count - 1 {
                     Button("Continue") { step += 1 }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(step == 1 && settings.vaultPath == nil)
+                        .disabled(step == 1 && settings.folderPath == nil)
                 } else {
                     Button("Finish") {
                         settings.hasCompletedSetup = true
@@ -335,16 +363,16 @@ private struct SetupView: View {
         switch step {
         case 0:
             VStack(alignment: .leading, spacing: 12) {
-                Text("Earshot turns your calls into notes in Obsidian.")
+                Text("Earshot turns your calls into Markdown notes, in Obsidian or any folder you choose.")
                 Label("When a call starts in Zoom, Teams, Meet, Slack, FaceTime or a dialer, you get a notification with **Transcribe**.", systemImage: "bell")
                 Label("Both sides are transcribed live on your Mac with Apple's speech recognition. Audio is never saved.", systemImage: "waveform")
-                Label("When the call ends, the transcript is saved to your vault, named after the calendar event with its attendees as links.", systemImage: "doc.text")
+                Label("When the call ends, the transcript is saved as a note named after the calendar event, listing its attendees.", systemImage: "doc.text")
                 Label("Optionally, Claude can search your calls and write meeting notes from them.", systemImage: "sparkles")
                 Text("Earshot lives in the menu bar. Setup takes about two minutes.")
                     .foregroundStyle(.secondary)
             }
         case 1:
-            VaultSection(settings: settings)
+            NotesSection(settings: settings)
         case 2:
             CalendarSection()
         case 3:
