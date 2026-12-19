@@ -97,30 +97,33 @@ enum NoteWriter {
     /// lists their calls in its backlinks. Email-only attendees stay plain
     /// text rather than creating pages named after addresses.
     static func link(for attendee: Attendee) -> String {
-        if let name = attendee.name {
-            // Names come from whoever sent the invite, and Claude's people-pages
-            // task turns them into file names, so no path characters survive.
-            let target = clean(singleLine(name), removing: "[]#^|\\/:")
-                .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-            if !target.isEmpty { return "[[\(target)]]" }
-        }
-        guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
-        return email
+        if let target = personName(attendee) { return "[[\(target)]]" }
+        return plainEmail(of: attendee)
     }
 
     /// Outside Obsidian a link would show as literal brackets, so attendees
     /// are written as their names.
     static func name(of attendee: Attendee) -> String {
-        if let name = attendee.name {
-            let plain = singleLine(name)
-            if !plain.isEmpty { return plain }
-        }
-        guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
-        return email
+        personName(attendee) ?? plainEmail(of: attendee)
+    }
+
+    /// Names come from whoever sent the invite, and Claude's people-pages
+    /// task turns them into file names, so no path characters survive in
+    /// either note style.
+    private static func personName(_ attendee: Attendee) -> String? {
+        guard let name = attendee.name else { return nil }
+        let cleaned = clean(singleLine(name), removing: "[]#^|\\/:")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return cleaned.isEmpty ? nil : cleaned
     }
 
     /// Calendar addresses come from invites too, so anything that isn't a
     /// plain address is dropped rather than written into the note.
+    private static func plainEmail(of attendee: Attendee) -> String {
+        guard let email = attendee.email, email.wholeMatch(of: plainEmail) != nil else { return "" }
+        return email
+    }
+
     private static let plainEmail = #/[A-Za-z0-9_%+\-][A-Za-z0-9._%+\-]*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/#
 
     /// Calendar titles and names can carry line breaks that would otherwise
