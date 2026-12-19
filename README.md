@@ -7,7 +7,7 @@ Earshot is a free macOS menu-bar app that transcribes your calls on your Mac and
 - **It files the note.** When the call ends, Earshot writes a Markdown note into your vault, named after the Apple Calendar event, with the attendees as `[[links]]`.
 - **It works with Claude.** Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.
 
-**[Download the latest version](../../releases/latest)**
+**[Download Earshot for Mac](https://github.com/halfwoods/earshot/releases/latest/download/Earshot-0.1.0.dmg)** · [all releases](https://github.com/halfwoods/earshot/releases)
 
 ## Requirements
 
@@ -18,7 +18,7 @@ Earshot is a free macOS menu-bar app that transcribes your calls on your Mac and
 
 ## Install
 
-1. Download `Earshot-<version>.dmg` from the [latest release](../../releases/latest).
+1. Download `Earshot-<version>.dmg` from the [latest release](https://github.com/halfwoods/earshot/releases/latest).
 2. Open it and drag **Earshot** into **Applications**.
 3. Open Earshot from Applications. A waveform icon appears in the menu bar and the setup walkthrough opens.
 
