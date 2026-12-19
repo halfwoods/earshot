@@ -36,12 +36,17 @@ enum NoteWriter {
             lines.append("attendees:")
             lines += attendees.map { "  - \(yaml(link(for: $0)))" }
         }
-        if transcript.recognizerFailed {
+        if transcript.endedEarly != nil {
             lines.append("status: incomplete")
         }
         lines += ["tags: [call]", "---", "", "# \(title(of: transcript)) — \(day) \(start)", ""]
-        if transcript.recognizerFailed {
+        switch transcript.endedEarly {
+        case .speechStopped:
             lines += ["> Apple Speech stopped during this call, so the transcript ends early.", ""]
+        case .earshotStopped:
+            lines += ["> Earshot stopped before this call ended, so the transcript ends early and the end time is when the last words were heard.", ""]
+        case nil:
+            break
         }
         if transcript.segments.isEmpty {
             lines.append("_No speech was transcribed._")

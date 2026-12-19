@@ -1,11 +1,11 @@
 import Foundation
 
-enum Speaker: String {
+enum Speaker: String, Codable {
     case me = "Me"
     case them = "Them"
 }
 
-struct Segment {
+struct Segment: Codable {
     let speaker: Speaker
     /// Milliseconds from the start of the call.
     let startMs: UInt64
@@ -78,6 +78,14 @@ struct CallTranscript {
     let startedAt: Date
     let endedAt: Date
     let segments: [Segment]
-    /// Apple Speech stopped mid-call; the note keeps what arrived before that.
-    let recognizerFailed: Bool
+    /// Set when the transcript stops before the call did; the note keeps what
+    /// arrived before that.
+    let endedEarly: EarlyEnd?
+
+    enum EarlyEnd {
+        case speechStopped
+        /// Earshot quit or crashed, or the Mac shut down, mid-call; the note
+        /// was recovered from the call's journal at the next launch.
+        case earshotStopped
+    }
 }

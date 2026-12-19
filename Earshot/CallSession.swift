@@ -47,6 +47,7 @@ final class CallSession: @unchecked Sendable {
     /// shift it onto the call's clock.
     private var channelOffsetMs: [UInt8: UInt64] = [:]
     private var recognizerFailed = false
+    private var journal: CallJournal?
 
     /// Capture callbacks are C function pointers without a context argument,
     /// so they reach the running session through this reference.
@@ -78,6 +79,11 @@ final class CallSession: @unchecked Sendable {
         speechHandle = handle
         handleLock.unlock()
 
+        let journal = CallJournal(app: app, calendar: calendar, startedAt: startedAt)
+        stateLock.lock()
+        self.journal = journal
+        stateLock.unlock()
+
         Self.activeLock.lock()
         Self.active = self
         Self.activeLock.unlock()
@@ -89,6 +95,7 @@ final class CallSession: @unchecked Sendable {
         )
         if status != 0 {
             _ = finish()
+            discardJournal()
             throw CallSessionError.captureFailed(status)
         }
     }
@@ -114,8 +121,19 @@ final class CallSession: @unchecked Sendable {
 
         stateLock.lock()
         let failed = recognizerFailed
+        journal?.close()
         stateLock.unlock()
-        return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), recognizerFailed: failed)
+        return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), endedEarly: failed ? .speechStopped : nil)
+    }
+
+    /// Call once the note is saved; until then the journal is the only copy
+    /// that survives a crash.
+    func discardJournal() {
+        stateLock.lock()
+        let journal = journal
+        self.journal = nil
+        stateLock.unlock()
+        journal?.delete()
     }
 
     private func push(_ samples: UnsafePointer<Int16>, count: Int32, hostNs: UInt64, flags: UInt32, channel: UInt8) {
@@ -136,8 +154,11 @@ final class CallSession: @unchecked Sendable {
         let channelId = speaker == .me ? Self.micChannel : Self.systemChannel
         stateLock.lock()
         let offset = channelOffsetMs[channelId] ?? 0
+        let journal = journal
         stateLock.unlock()
-        buffer.append(Segment(speaker: speaker, startMs: startMs + offset, endMs: endMs + offset, text: text))
+        let segment = Segment(speaker: speaker, startMs: startMs + offset, endMs: endMs + offset, text: text)
+        buffer.append(segment)
+        journal?.append(segment)
     }
 
     private func markRecognizerFailed() {

@@ -67,6 +67,8 @@ The walkthrough takes about two minutes. You can run it again from the menu bar 
 2. The menu-bar icon fills in while Earshot transcribes.
 3. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note in Obsidian. You can also choose **Stop** in the menu bar at any time.
 
+If Earshot quits or crashes, or the Mac shuts down, during a call, the transcript up to that point isn't lost. The next time Earshot opens, it saves that note, marked as incomplete, and shows **Recovered an unfinished call**.
+
 If you choose **Not now**, Earshot won't ask again for that call. For browser calls it waits five minutes before asking again, so dictation in a browser doesn't keep triggering it.
 
 ## What a note looks like
@@ -134,6 +136,7 @@ Claude can process calls on a schedule. In the Claude desktop app, start a Claud
 ## Privacy
 
 - Transcription runs on your Mac with Apple's speech recognition. Audio is held in memory for a few seconds while it's transcribed, then discarded. It is never written to disk.
+- While a call is being transcribed, each finished line is also kept in `~/Library/Application Support/Earshot/Unfinished`, readable only by your account, so a crash doesn't lose the call. That file is deleted as soon as the note is saved.
 - Notes are plain files in the folder you choose. Earshot has no account, server or analytics.
 - Earshot reads your calendar only to name the note and list attendees.
 - Some places require everyone on a call to agree to it being recorded or transcribed. Earshot only transcribes after you choose **Transcribe**; telling the other people is up to you.

@@ -36,6 +36,7 @@ final class AppState: ObservableObject {
         )
         CallDetector.shared.onAction = { [weak self] action in self?.handle(action) }
         CallDetector.shared.start()
+        recoverUnfinishedCalls()
         if !settings.hasCompletedSetup {
             DispatchQueue.main.async { SetupWindow.show(state: self) }
         }
@@ -135,12 +136,30 @@ final class AppState: ObservableObject {
                 if callEnded { CallDetector.shared.callEnded() }
                 switch result {
                 case .success(let url):
+                    session.discardJournal()
                     self.lastNote = url
                     self.post(title: "Call saved", body: url.deletingPathExtension().lastPathComponent, route: "note:\(url.path)")
                 case .failure(let error):
                     self.report("The note wasn't saved: \(error.localizedDescription)", title: "Earshot couldn't save the call")
                 }
                 self.phase = .watching
+            }
+        }
+    }
+
+    /// Runs on the session queue, so it finishes before any new call creates
+    /// its own journal.
+    private func recoverUnfinishedCalls() {
+        let callsFolder = settings.callsFolder
+        worker.async {
+            let notes = CallJournal.recoverAll(to: callsFolder)
+            guard let last = notes.last else { return }
+            Task { @MainActor in
+                self.lastNote = last
+                let body = notes.count == 1
+                    ? last.deletingPathExtension().lastPathComponent
+                    : "\(notes.count) calls were cut off; their notes are saved."
+                self.post(title: "Recovered an unfinished call", body: body, route: notes.count == 1 ? "note:\(last.path)" : nil)
             }
         }
     }

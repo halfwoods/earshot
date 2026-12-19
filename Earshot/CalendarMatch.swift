@@ -1,12 +1,12 @@
 import EventKit
 import Foundation
 
-struct Attendee: Equatable {
+struct Attendee: Equatable, Codable {
     let name: String?
     let email: String?
 }
 
-struct CalendarMatch {
+struct CalendarMatch: Codable {
     let title: String
     let attendees: [Attendee]
 }

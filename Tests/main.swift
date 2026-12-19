@@ -87,7 +87,32 @@ check(NoteWriter.link(for: Attendee(name: nil, email: "../x@evil.com]]")) == "",
 
 // Note with calendar
 let cal = CalendarMatch(title: "Acme: renewal \"Q1\"", attendees: [Attendee(name: "Jane Smith", email: "jane@acme.com"), Attendee(name: nil, email: "ops@acme.com"), Attendee(name: "Sam [Ops] Lee", email: nil)])
-let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], recognizerFailed: false)
-let url = try NoteWriter.save(tr, to: URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Calls"))
+let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], endedEarly: nil)
+let vault = URL(fileURLWithPath: CommandLine.arguments[1])
+let url = try NoteWriter.save(tr, to: vault.appendingPathComponent("Calls"))
 print(url.lastPathComponent); print(try String(contentsOf: url, encoding: .utf8))
+
+// Crash recovery: a call cut off mid-way becomes a note at the next launch
+let unfinished = vault.appendingPathComponent("Unfinished")
+let journal = CallJournal(app: "Zoom", calendar: cal, startedAt: at(0), in: unfinished)!
+journal.append(Segment(speaker: .them, startMs: 1_000, endMs: 3_000, text: "Line one\nwith a break"))
+journal.append(Segment(speaker: .me, startMs: 4_000, endMs: 95_000, text: "Line two"))
+journal.close()
+let cutOff = try FileHandle(forWritingTo: journal.url)
+try cutOff.seekToEnd(); try cutOff.write(contentsOf: Data(#"{"speaker":"Me","sta"#.utf8)); try cutOff.close()
+let perms = try FileManager.default.attributesOfItem(atPath: journal.url.path)[.posixPermissions] as? Int
+check(perms == 0o600, "journal readable only by you")
+let recovered = CallJournal.transcript(at: journal.url)
+check(recovered?.segments.map(\.text) == ["Line one\nwith a break", "Line two"], "journal keeps every whole line and skips the cut-off one")
+check(recovered?.calendar?.attendees == cal.attendees && recovered?.endedAt == at(95), "journal keeps the calendar and ends at the last words")
+let empty = CallJournal(app: "Meet", calendar: nil, startedAt: at(0), in: unfinished)!
+empty.close()
+let recoveredNotes = CallJournal.recoverAll(from: unfinished, to: vault.appendingPathComponent("Calls"))
+let leftovers = try FileManager.default.contentsOfDirectory(atPath: unfinished.path)
+check(recoveredNotes.count == 1 && leftovers.isEmpty, "recovery saves one note and clears both journals")
+let recoveredText = try String(contentsOf: recoveredNotes[0], encoding: .utf8)
+check(recoveredText.contains("status: incomplete") && recoveredText.contains("Earshot stopped before this call ended") && recoveredText.contains("**Them** [00:01]: Line one with a break"), "recovered note is marked incomplete")
+let discarded = CallJournal(app: "Zoom", calendar: nil, startedAt: at(0), in: unfinished)!
+discarded.delete()
+check(try FileManager.default.contentsOfDirectory(atPath: unfinished.path).isEmpty, "saved call's journal is deleted")
 exit(failures == 0 ? 0 : 1)
