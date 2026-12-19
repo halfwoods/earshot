@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds a signed Release DMG in dist/. Notarizes and staples it when a
 # notarytool keychain profile named "earshot" exists; create one with:
-#   xcrun notarytool store-credentials earshot --apple-id <id> --team-id 6NN8SZF6G7
+#   xcrun notarytool store-credentials earshot --apple-id <id> --team-id <your team id>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile="${NOTARY_PROFILE:-earshot}"

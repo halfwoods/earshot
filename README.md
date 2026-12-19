@@ -22,7 +22,7 @@ Earshot is a free macOS menu-bar app that transcribes your calls on your Mac and
 2. Open it and drag **Earshot** into **Applications**.
 3. Open Earshot from Applications. A waveform icon appears in the menu bar and the setup walkthrough opens.
 
-If macOS says Earshot can't be opened because it can't check it for malicious software, open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** next to Earshot.
+Earshot is signed with a Developer ID and notarized by Apple, so it opens like any other downloaded app.
 
 ## Setup
 

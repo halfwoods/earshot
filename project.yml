@@ -43,3 +43,7 @@ targets:
         CODE_SIGN_IDENTITY: "Developer ID Application"
         DEVELOPMENT_TEAM: 6NN8SZF6G7
         OTHER_CODE_SIGN_FLAGS: --timestamp
+      configs:
+        # Xcode adds the debugger entitlement by default, and notarization refuses it.
+        Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
