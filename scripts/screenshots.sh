@@ -36,7 +36,7 @@ EOF
 
 sources=()
 for file in Earshot/*.swift Earshot/System/*.swift; do
-  case "$file" in Earshot/EarshotApp.swift|Earshot/Views.swift) ;; *) sources+=("$file") ;; esac
+  case "$file" in Earshot/EarshotApp.swift|Earshot/Updater.swift|Earshot/Views.swift) ;; *) sources+=("$file") ;; esac
 done
 cp scripts/Screenshots.swift "$work/main.swift"
 swiftc -swift-version 5 -o "$app/Contents/MacOS/Screenshots" \

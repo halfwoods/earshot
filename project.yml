@@ -9,14 +9,20 @@ settings:
     # The capture and speech code relies on the Swift 5 language mode's concurrency checking.
     SWIFT_VERSION: "5.0"
     ARCHS: arm64
-    MARKETING_VERSION: "0.1.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "4"
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.8.0
 targets:
   Earshot:
     type: application
     platform: macOS
     sources:
       - path: Earshot
+    dependencies:
+      - package: Sparkle
     info:
       path: Earshot/Info.plist
       properties:
@@ -26,6 +32,10 @@ targets:
         NSHumanReadableCopyright: MIT License
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
+        SUFeedURL: https://github.com/halfwoods/earshot/releases/latest/download/appcast.xml
+        SUPublicEDKey: pB5zqgwdydfWOf/2ark3ATD9VpJ1AD6OTkrcGa2WZWo=
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
         NSMicrophoneUsageDescription: Earshot transcribes your side of a call when you choose Transcribe.
         NSAudioCaptureUsageDescription: Earshot transcribes the other side of a call when you choose Transcribe.
         NSSpeechRecognitionUsageDescription: Earshot turns call audio into text on this Mac.

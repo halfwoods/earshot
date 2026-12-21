@@ -34,5 +34,13 @@
 	<string>Earshot transcribes your side of a call when you choose Transcribe.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Earshot turns call audio into text on this Mac.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/halfwoods/earshot/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>pB5zqgwdydfWOf/2ark3ATD9VpJ1AD6OTkrcGa2WZWo=</string>
 </dict>
 </plist>

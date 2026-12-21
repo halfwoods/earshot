@@ -25,7 +25,7 @@ enum MCPServer {
                     "protocolVersion": requested ?? protocolVersion,
                     "capabilities": ["tools": [:]],
                     "serverInfo": ["name": "earshot", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"],
-                    "instructions": "Read-only access to call transcripts that Earshot saved as Markdown notes on the user's Mac. Speakers are labelled Me (the user) and Them (everyone else on the call).",
+                    "instructions": "Read-only access to call transcripts that Earshot saved as Markdown notes on the user's Mac. Speakers are labelled Me (the user) and Them (everyone else on the call), or the other person's name on a one-to-one call.",
                 ])
             case "ping":
                 reply(id, [:])
@@ -125,76 +125,12 @@ enum MCPServer {
         }
     }
 
-    // MARK: Notes
-
-    private struct Note {
-        let url: URL
-        let relativePath: String
-        let title: String
-        let date: String
-        let start: String
-        let duration: String
-        let app: String
-        let attendees: [String]
-
-        var summary: String {
-            var lines = ["\(title) — \(date) \(start), \(duration), \(app)"]
-            if !attendees.isEmpty { lines.append("Attendees: \(attendees.joined(separator: ", "))") }
-            lines.append("Path: \(relativePath)")
-            return lines.joined(separator: "\n")
-        }
-    }
-
-    private static func loadNotes() throws -> [Note] {
+    private static func loadNotes() throws -> [CallNote] {
         let settings = AppSettings()
         guard let root = settings.folderPath, let folder = settings.callsFolder else {
             throw ToolError("Earshot has no notes folder set. Open Earshot → Settings and choose where to save notes.")
         }
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files
-            .filter { $0.pathExtension == "md" }
-            .compactMap { parse($0, root: root) }
-            .sorted { ($0.date, $0.start, $0.relativePath) > ($1.date, $1.start, $1.relativePath) }
-    }
-
-    /// Reads the properties Earshot writes; skips notes it didn't write.
-    private static func parse(_ url: URL, root: String) -> Note? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8), text.hasPrefix("---\n") else { return nil }
-        let body = text.dropFirst(4)
-        guard let end = body.range(of: "\n---") else { return nil }
-        var fields: [String: String] = [:]
-        var attendees: [String] = []
-        var inAttendees = false
-        for line in body[..<end.lowerBound].components(separatedBy: "\n") {
-            if line.hasPrefix("  - "), inAttendees {
-                attendees.append(unquote(String(line.dropFirst(4))))
-                continue
-            }
-            inAttendees = false
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = String(line[..<colon])
-            let value = unquote(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces))
-            if key == "attendees" { inAttendees = true } else { fields[key] = value }
-        }
-        guard fields["type"] == "call-transcript" else { return nil }
-        let relative = url.path.hasPrefix(root + "/") ? String(url.path.dropFirst(root.count + 1)) : url.lastPathComponent
-        return Note(
-            url: url,
-            relativePath: relative,
-            title: fields["title"] ?? "\(fields["app"] ?? "Unknown") call",
-            date: fields["date"] ?? "",
-            start: fields["start"] ?? "",
-            duration: fields["duration"] ?? "",
-            app: fields["app"] ?? "",
-            attendees: attendees
-        )
-    }
-
-    private static func unquote(_ value: String) -> String {
-        guard value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") else { return value }
-        return String(value.dropFirst().dropLast())
-            .replacingOccurrences(of: "\\\"", with: "\"")
-            .replacingOccurrences(of: "\\\\", with: "\\")
+        return CallNote.all(in: folder, root: root)
     }
 
     // MARK: Transport

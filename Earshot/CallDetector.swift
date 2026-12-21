@@ -124,6 +124,13 @@ struct DetectionMachine {
         }
     }
 
+    /// The app a call started by hand most likely belongs to.
+    func likelyCallApp(now: Date) -> String? {
+        if let currentPrompt { return currentPrompt.bundleId }
+        guard micActive else { return nil }
+        return nativeCandidate(now: now) ?? candidateBrowser(now: now)
+    }
+
     private mutating func endIfOwned(by bundleId: String) -> [Action] {
         guard let prompt = currentPrompt, prompt.bundleId == bundleId else { return [] }
         state = .idle
@@ -131,10 +138,12 @@ struct DetectionMachine {
     }
 
     private mutating func detectNative(now: Date) -> Action? {
+        nativeCandidate(now: now).flatMap { detect(bundleId: $0, now: now).first }
+    }
+
+    private func nativeCandidate(now: Date) -> String? {
         let candidates = running.filter { isNativeCandidate($0, now: now) }
-        guard !candidates.isEmpty else { return nil }
-        let bundleId = lastActivated.flatMap { candidates.contains($0) ? $0 : nil } ?? candidates.min()!
-        return detect(bundleId: bundleId, now: now).first
+        return lastActivated.flatMap { candidates.contains($0) ? $0 : nil } ?? candidates.min()
     }
 
     private mutating func detect(bundleId: String, now: Date) -> [Action] {
@@ -201,6 +210,14 @@ final class CallDetector {
 
     func callEnded() {
         queue.async { self.machine.callEnded() }
+    }
+
+    var likelyCallApp: WatchedApp? {
+        queue.sync { machine.likelyCallApp(now: Date()) }.flatMap(WatchedApp.named)
+    }
+
+    var micActive: Bool {
+        queue.sync { machine.micActive }
     }
 
     private func update(_ change: (inout DetectionMachine) -> [DetectionMachine.Action]) {

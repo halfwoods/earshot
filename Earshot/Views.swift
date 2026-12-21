@@ -170,6 +170,69 @@ struct PermissionsSection: View {
     }
 }
 
+struct SpeechTestSection: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var test: SpeechTest
+    @State private var languages: [SpeechLanguage] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Language on calls", selection: $settings.language) {
+                if !languages.contains(where: { $0.id == settings.language }) {
+                    Text(SpeechLanguage.name(of: settings.language)).tag(settings.language)
+                }
+                ForEach(languages) { Text($0.name).tag($0.id) }
+            }
+            .disabled(test.isRunning)
+            Text("Try it before your first call. The test uses the same transcription as a call and saves nothing. A new language may take a minute to download.")
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    side("You", heard: test.mine, waiting: test.phase == .listeningToYou, prompt: "Say something, like “Testing, one two three.”")
+                    side("The other side", heard: test.theirs, waiting: test.phase == .listeningToMac,
+                         prompt: SpeechTest.speaksPhrase(in: settings.language) ? "Your Mac is saying a sentence…" : "Play a video or voice message in your language.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+            HStack {
+                Button(test.phase == .finished ? "Test again" : "Start test") { test.run(language: settings.language) }
+                    .disabled(test.isRunning)
+                if test.isRunning { ProgressView().controlSize(.small) }
+                Text(result).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .task { languages = await SpeechLanguage.available() }
+    }
+
+    private func side(_ title: String, heard: String, waiting: Bool, prompt: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: heard.isEmpty ? "circle" : "checkmark.circle.fill")
+                .foregroundStyle(heard.isEmpty ? Color.secondary : .green)
+            VStack(alignment: .leading) {
+                Text(title)
+                Text(heard.isEmpty ? (waiting ? prompt : "Not tested yet") : "“\(heard)”")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var result: String {
+        switch test.phase {
+        case .idle, .listeningToYou, .listeningToMac: return ""
+        case .preparing: return "Getting ready…"
+        case .failed(let message): return message
+        case .finished:
+            switch (test.mine.isEmpty, test.theirs.isEmpty) {
+            case (false, false): return "Both sides work. You're ready for a call."
+            case (true, false): return "Earshot didn't hear you. Check the microphone in System Settings → Sound."
+            case (false, true): return "Earshot didn't hear your Mac. Check System Audio Recording in System Settings → Privacy & Security."
+            case (true, true): return "Earshot heard nothing. Check the permissions in the previous step."
+            }
+        }
+    }
+}
+
 struct ClaudeSection: View {
     @ObservedObject var settings: AppSettings
     @State private var addedToDesktop = ClaudeConnection.addedToClaudeDesktop
@@ -227,11 +290,25 @@ struct ClaudeSection: View {
                 .padding(4)
             }
 
+            GroupBox("Without Claude") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Add a short summary to each note", isOn: $settings.addsSummaries)
+                        .disabled(summariesUnavailable != nil)
+                    Text(summariesUnavailable ?? "Written on this Mac by Apple Intelligence, with any action items. Claude's meeting notes are more thorough.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
             if let message {
                 Text(message).foregroundStyle(.red)
             }
         }
     }
+
+    private var summariesUnavailable: String? { Summarizer.unavailableReason }
 
     private func copyable(_ text: String, label: String) -> some View {
         HStack(alignment: .top) {
@@ -264,12 +341,14 @@ private struct CopyButton: View {
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @Binding var updates: Bool
 
     var body: some View {
         TabView {
             Form {
                 NotesSection(settings: settings)
                 Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
+                Toggle("Install updates automatically", isOn: $updates)
             }
             .padding(20)
             .tabItem { Label("General", systemImage: "gearshape") }
@@ -279,6 +358,9 @@ struct SettingsView: View {
 
             ScrollView { PermissionsSection().padding(20) }
                 .tabItem { Label("Permissions", systemImage: "lock") }
+
+            ScrollView { SpeechTestSection(settings: settings, test: .shared).padding(20) }
+                .tabItem { Label("Speech", systemImage: "waveform") }
 
             ScrollView { ClaudeSection(settings: settings).padding(20) }
                 .tabItem { Label("Claude", systemImage: "sparkles") }
@@ -322,7 +404,7 @@ private struct SetupView: View {
     let close: () -> Void
     @State private var step = 0
 
-    private let titles = ["Welcome", "Notes", "Calendar", "Permissions", "Claude", "Done"]
+    private let titles = ["Welcome", "Notes", "Calendar", "Permissions", "Test", "Claude", "Done"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -340,7 +422,7 @@ private struct SetupView: View {
             HStack {
                 if step > 0 { Button("Back") { step -= 1 } }
                 Spacer()
-                if step == 4 { Button("Skip") { step += 1 } }
+                if step == 4 || step == 5 { Button("Skip") { step += 1 } }
                 if step < titles.count - 1 {
                     Button("Continue") { step += 1 }
                         .keyboardShortcut(.defaultAction)
@@ -378,6 +460,8 @@ private struct SetupView: View {
         case 3:
             PermissionsSection()
         case 4:
+            SpeechTestSection(settings: settings, test: .shared)
+        case 5:
             ClaudeSection(settings: settings)
         default:
             VStack(alignment: .leading, spacing: 12) {

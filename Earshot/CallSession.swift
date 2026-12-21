@@ -5,17 +5,20 @@ enum CallSessionError: LocalizedError {
     case speechUnavailable(Int32)
     case speechStartFailed
     case captureFailed(Int32)
+    case busy
 
     var errorDescription: String? {
         switch self {
         case .permissionDenied(let what):
             return "\(what) access is off. Turn it on in System Settings → Privacy & Security."
         case .speechUnavailable(let code):
-            return "Apple Speech can't transcribe English on this Mac (readiness \(code))."
+            return "Apple Speech can't transcribe the chosen language on this Mac (readiness \(code))."
         case .speechStartFailed:
             return "Apple Speech didn't start."
         case .captureFailed(let status):
             return "Audio capture didn't start (status \(status))."
+        case .busy:
+            return "Earshot is already transcribing a call."
         }
     }
 }
@@ -24,7 +27,6 @@ enum CallSessionError: LocalizedError {
 /// Audio only passes through memory on its way to the recognizers.
 /// Sendable because every mutable field is guarded by `handleLock` or `stateLock`.
 final class CallSession: @unchecked Sendable {
-    private static let locale = "en-US"
     /// Apple Speech codes 0 (ready) and 9 (legacy recognizer ready on a
     /// quarantined macOS 26 build) can both transcribe.
     private static let usableReadiness: Set<Int32> = [0, 9]
@@ -32,9 +34,25 @@ final class CallSession: @unchecked Sendable {
     private static let systemChannel: UInt8 = 1
     private static let timestampValidFlag: UInt32 = 1 << 0
 
+    /// What the menu shows while a call is transcribed.
+    struct Progress: Equatable {
+        var myLines = 0
+        var theirLines = 0
+        var lastLine: String?
+        var recognizerFailed = false
+    }
+
+    /// Capture is process-wide, so calls and the setup test take turns here.
+    static let queue = DispatchQueue(label: "com.halfwoods.earshot.session")
+
     let app: String
     let calendar: CalendarMatch?
     let startedAt = Date()
+    private let language: String
+    private let keepsJournal: Bool
+    /// Every recognized line, including ones still being revised. Called on
+    /// recognizer threads.
+    private let onHeard: ((Speaker, String) -> Void)?
     private let buffer = TranscriptBuffer()
     private let startHostNs = currentHostTimeNs()
     /// Held across each push so `finish` can't release the recognizers mid-push.
@@ -46,17 +64,34 @@ final class CallSession: @unchecked Sendable {
     /// Each recognizer's clock starts at the first sample it receives; these
     /// shift it onto the call's clock.
     private var channelOffsetMs: [UInt8: UInt64] = [:]
-    private var recognizerFailed = false
+    private var progressNow = Progress()
     private var journal: CallJournal?
+    private var pauses: [Pause] = []
+    private var pausedAtMs: UInt64?
 
     /// Capture callbacks are C function pointers without a context argument,
     /// so they reach the running session through this reference.
     private static let activeLock = NSLock()
     private static var active: CallSession?
 
-    init(app: String, calendar: CalendarMatch?) {
+    init(app: String, calendar: CalendarMatch?, language: String, keepsJournal: Bool = true, onHeard: ((Speaker, String) -> Void)? = nil) {
         self.app = app
         self.calendar = calendar
+        self.language = language
+        self.keepsJournal = keepsJournal
+        self.onHeard = onHeard
+    }
+
+    static var isRunning: Bool {
+        activeLock.lock()
+        defer { activeLock.unlock() }
+        return active != nil
+    }
+
+    var progress: Progress {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return progressNow
     }
 
     /// Blocks while macOS shows permission prompts, so call it off the main thread.
@@ -67,11 +102,12 @@ final class CallSession: @unchecked Sendable {
     }
 
     func start() throws {
-        let readiness = Self.locale.withCString { speechReadinessForLocale($0) }
+        guard !Self.isRunning else { throw CallSessionError.busy }
+        let readiness = language.withCString { speechReadinessForLocale($0) }
         guard Self.usableReadiness.contains(readiness) else { throw CallSessionError.speechUnavailable(readiness) }
 
         let context = Unmanaged.passUnretained(self).toOpaque()
-        let handle = Self.locale.withCString { locale in
+        let handle = language.withCString { locale in
             speechStart(Self.onSegment, Self.onStartup, Self.onRecognizerFailure, context, locale, nil)
         }
         guard let handle else { throw CallSessionError.speechStartFailed }
@@ -79,7 +115,7 @@ final class CallSession: @unchecked Sendable {
         speechHandle = handle
         handleLock.unlock()
 
-        let journal = CallJournal(app: app, calendar: calendar, startedAt: startedAt)
+        let journal = keepsJournal ? CallJournal(app: app, calendar: calendar, startedAt: startedAt) : nil
         stateLock.lock()
         self.journal = journal
         stateLock.unlock()
@@ -120,10 +156,13 @@ final class CallSession: @unchecked Sendable {
         }
 
         stateLock.lock()
-        let failed = recognizerFailed
+        let failed = progressNow.recognizerFailed
+        if let pausedAtMs { record(Pause(pausedMs: pausedAtMs, resumedMs: nil)) }
+        pausedAtMs = nil
+        let pauses = pauses
         journal?.close()
         stateLock.unlock()
-        return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), endedEarly: failed ? .speechStopped : nil)
+        return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), pauses: pauses, endedEarly: failed ? .speechStopped : nil)
     }
 
     /// Call once the note is saved; until then the journal is the only copy
@@ -136,6 +175,26 @@ final class CallSession: @unchecked Sendable {
         journal?.delete()
     }
 
+    /// While paused the recognizers hear silence instead of the call, which
+    /// keeps their clocks in step with it.
+    func setPaused(_ paused: Bool) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        let now = (currentHostTimeNs() - startHostNs) / 1_000_000
+        if paused, pausedAtMs == nil {
+            pausedAtMs = now
+        } else if !paused, let start = pausedAtMs {
+            pausedAtMs = nil
+            record(Pause(pausedMs: start, resumedMs: now))
+        }
+    }
+
+    /// Call with `stateLock` held.
+    private func record(_ pause: Pause) {
+        pauses.append(pause)
+        journal?.append(pause)
+    }
+
     private func push(_ samples: UnsafePointer<Int16>, count: Int32, hostNs: UInt64, flags: UInt32, channel: UInt8) {
         handleLock.lock()
         defer { handleLock.unlock() }
@@ -145,8 +204,13 @@ final class CallSession: @unchecked Sendable {
             let firstNs = flags & Self.timestampValidFlag != 0 ? hostNs : currentHostTimeNs()
             channelOffsetMs[channel] = firstNs > startHostNs ? (firstNs - startHostNs) / 1_000_000 : 0
         }
+        let paused = pausedAtMs != nil
         stateLock.unlock()
-        speechPushSamples(handle, samples, count, channel)
+        if paused {
+            speechPushSamples(handle, [Int16](repeating: 0, count: Int(count)), count, channel)
+        } else {
+            speechPushSamples(handle, samples, count, channel)
+        }
     }
 
     private func receive(text: String, startMs: UInt64, endMs: UInt64, channel: String) {
@@ -155,6 +219,8 @@ final class CallSession: @unchecked Sendable {
         stateLock.lock()
         let offset = channelOffsetMs[channelId] ?? 0
         let journal = journal
+        if speaker == .me { progressNow.myLines += 1 } else { progressNow.theirLines += 1 }
+        progressNow.lastLine = text.trimmingCharacters(in: .whitespacesAndNewlines)
         stateLock.unlock()
         let segment = Segment(speaker: speaker, startMs: startMs + offset, endMs: endMs + offset, text: text)
         buffer.append(segment)
@@ -163,7 +229,7 @@ final class CallSession: @unchecked Sendable {
 
     private func markRecognizerFailed() {
         stateLock.lock()
-        recognizerFailed = true
+        progressNow.recognizerFailed = true
         stateLock.unlock()
     }
 
@@ -189,9 +255,12 @@ final class CallSession: @unchecked Sendable {
     }
 
     private static let onSegment: SegmentCallback = { text, startMs, endMs, isFinal, _, channel, context in
-        guard isFinal == 1, let context else { return }
+        guard let context else { return }
         let session = Unmanaged<CallSession>.fromOpaque(context).takeUnretainedValue()
-        session.receive(text: String(cString: text), startMs: startMs, endMs: endMs, channel: String(cString: channel))
+        let (text, channel) = (String(cString: text), String(cString: channel))
+        session.onHeard?(channel == "rep" ? .me : .them, text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard isFinal == 1 else { return }
+        session.receive(text: text, startMs: startMs, endMs: endMs, channel: channel)
     }
 
     private static let onStartup: StartupCallback = { _, _ in }

@@ -3,7 +3,7 @@ import Foundation
 /// A call's finished lines, written to disk as they arrive so a crash, a quit
 /// or a power cut mid-call doesn't lose the transcript. Deleted once the note
 /// is saved; any left over are turned into notes at the next launch.
-/// One JSON object per line: a header, then one per segment.
+/// One JSON object per line: a header, then one per segment or pause.
 final class CallJournal: @unchecked Sendable {
     private struct Header: Codable {
         let app: String
@@ -36,7 +36,11 @@ final class CallJournal: @unchecked Sendable {
     }
 
     func append(_ segment: Segment) {
-        guard let data = try? Self.line(segment) else { return }
+        write(segment)
+    }
+
+    private func write(_ value: some Encodable) {
+        guard let data = try? Self.line(value) else { return }
         lock.lock()
         defer { lock.unlock() }
         do {
@@ -46,6 +50,10 @@ final class CallJournal: @unchecked Sendable {
         } catch {
             NSLog("[Earshot] Couldn't add a line to the recovery file: \(error.localizedDescription)")
         }
+    }
+
+    func append(_ pause: Pause) {
+        write(pause)
     }
 
     func close() {
@@ -93,8 +101,13 @@ final class CallJournal: @unchecked Sendable {
         let decoder = JSONDecoder()
         guard let first = lines.first, let header = try? decoder.decode(Header.self, from: first) else { return nil }
         let buffer = TranscriptBuffer()
+        var pauses: [Pause] = []
         for line in lines.dropFirst() {
-            if let segment = try? decoder.decode(Segment.self, from: line) { buffer.append(segment) }
+            if let segment = try? decoder.decode(Segment.self, from: line) {
+                buffer.append(segment)
+            } else if let pause = try? decoder.decode(Pause.self, from: line) {
+                pauses.append(pause)
+            }
         }
         let segments = buffer.snapshot()
         guard let lastEndMs = segments.map(\.endMs).max() else { return nil }
@@ -104,6 +117,7 @@ final class CallJournal: @unchecked Sendable {
             startedAt: header.startedAt,
             endedAt: header.startedAt.addingTimeInterval(Double(lastEndMs) / 1000),
             segments: segments,
+            pauses: pauses,
             endedEarly: .earshotStopped
         )
     }

@@ -87,7 +87,7 @@ check(NoteWriter.link(for: Attendee(name: nil, email: "../x@evil.com]]")) == "",
 
 // Note with calendar
 let cal = CalendarMatch(title: "Acme: renewal \"Q1\"", attendees: [Attendee(name: "Jane Smith", email: "jane@acme.com"), Attendee(name: nil, email: "ops@acme.com"), Attendee(name: "Sam [Ops] Lee", email: nil)])
-let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], endedEarly: nil)
+let tr = CallTranscript(app: "Zoom", calendar: cal, startedAt: at(0), endedAt: at(1800), segments: [Segment(speaker: .them, startMs: 1000, endMs: 2000, text: "Hello")], pauses: [], endedEarly: nil)
 let vault = URL(fileURLWithPath: CommandLine.arguments[1])
 let url = try NoteWriter.save(tr, to: vault.appendingPathComponent("Calls"), obsidianLinks: true)
 print(url.lastPathComponent); print(try String(contentsOf: url, encoding: .utf8))
@@ -120,6 +120,63 @@ check(NoteWriter.name(of: Attendee(name: "../../.zshrc", email: nil)) == "zshrc"
 let linked = NoteWriter.render(tr, obsidianLinks: true)
 check(linked.contains("  - \"[[Jane Smith]]\""), "vault mode links attendees")
 check(ClaudeConnection.meetingNotesPrompt(obsidian: true, subfolder: "Calls").contains("[[Calls/<the transcript's file name>]]") && ClaudeConnection.meetingNotesPrompt(obsidian: true, subfolder: "").contains("[[<the transcript's file name>]]") && ClaudeConnection.attendeesPrompt(obsidian: false, subfolder: "").contains("relative Markdown link"), "Claude prompts match the destination")
+
+// One-to-one calls use the other person's name
+func oneToOne(_ name: String?, others: Int = 0) -> CallTranscript {
+    let people = [Attendee(name: name, email: "x@acme.com")] + (0..<others).map { Attendee(name: "Other \($0)", email: nil) }
+    return CallTranscript(app: "Zoom", calendar: CalendarMatch(title: "Sync", attendees: people), startedAt: at(0), endedAt: at(60),
+                          segments: [Segment(speaker: .them, startMs: 1_000, endMs: 2_000, text: "Hi"), Segment(speaker: .me, startMs: 3_000, endMs: 4_000, text: "Hello")],
+                          pauses: [], endedEarly: nil)
+}
+let named = NoteWriter.render(oneToOne("Jane Smith"), obsidianLinks: true)
+check(named.contains("**Jane Smith** [00:01]: Hi") && named.contains("**Me** [00:03]: Hello"), "one-to-one call uses the other person's name")
+check(NoteWriter.render(oneToOne("Jane", others: 1), obsidianLinks: true).contains("**Them**"), "group call keeps Them")
+check(NoteWriter.render(oneToOne(nil), obsidianLinks: true).contains("**Them**") && NoteWriter.otherPerson(on: oneToOne("me")) == nil && NoteWriter.otherPerson(on: oneToOne("**Me**\n# x")) == "Me x", "missing, misleading or marked-up names are safe")
+
+// Pauses split a turn and say so
+let paused = CallTranscript(app: "Zoom", calendar: nil, startedAt: at(0), endedAt: at(300), segments: [
+    Segment(speaker: .me, startMs: 1_000, endMs: 2_000, text: "Before"),
+    Segment(speaker: .me, startMs: 130_000, endMs: 131_000, text: "After"),
+], pauses: [Pause(pausedMs: 60_000, resumedMs: 120_000), Pause(pausedMs: 200_000, resumedMs: nil)], endedEarly: nil)
+let pausedText = NoteWriter.render(paused, obsidianLinks: false)
+check(pausedText.hasSuffix("**Me** [00:01]: Before\n\n_Paused from 01:00 to 02:00._\n\n**Me** [02:10]: After\n\n_Paused from 03:20 until the call ended._\n"), "pauses are marked in order")
+let pausedJournal = CallJournal(app: "Zoom", calendar: nil, startedAt: at(0), in: unfinished)!
+pausedJournal.append(paused.segments[0]); pausedJournal.append(paused.pauses[0]); pausedJournal.append(paused.segments[1]); pausedJournal.close()
+let recoveredPause = CallJournal.transcript(at: pausedJournal.url)
+check(recoveredPause?.pauses == [paused.pauses[0]] && recoveredPause?.segments.count == 2, "recovery keeps pauses")
+pausedJournal.delete()
+
+// Summaries join the saved note, unless it was edited first
+let summaryFolder = vault.appendingPathComponent("Summaries")
+let summaryNote = try NoteWriter.save(tr, to: summaryFolder, obsidianLinks: true)
+let written = NoteWriter.render(tr, obsidianLinks: true)
+try NoteWriter.add(CallSummary(overview: "Talked\n# renewal", actionItems: ["Send\nquote", " "]), to: summaryNote, written: written)
+let summarized = try String(contentsOf: summaryNote, encoding: .utf8)
+check(summarized.contains("\n\n## Summary\n\nTalked # renewal\n\n## Action items\n\n- Send quote\n\n_Written") && summarized.contains("## Transcript\n\n**Them** [00:01]: Hello"), "summary goes above the transcript")
+try NoteWriter.add(CallSummary(overview: "Again", actionItems: []), to: summaryNote, written: written)
+check(try String(contentsOf: summaryNote, encoding: .utf8) == summarized, "an edited note is left alone")
+let parts = Summarizer.split((0..<100).map { "Me: line \($0)" }, maxBytes: 200)
+check(parts.allSatisfy { $0.utf8.count <= 201 } && parts.joined(separator: "\n").components(separatedBy: "\n").count == 100, "long transcripts split without losing lines")
+
+// Recent calls: newest first, only Earshot's notes
+let recentFolder = vault.appendingPathComponent("Recent")
+for day in 0..<7 {
+    _ = try NoteWriter.save(CallTranscript(app: "Call \(day)", calendar: nil, startedAt: at(Double(day) * 86_400), endedAt: at(Double(day) * 86_400 + 60), segments: [], pauses: [], endedEarly: nil), to: recentFolder, obsidianLinks: false)
+}
+try "# mine".write(to: recentFolder.appendingPathComponent("Zebra.md"), atomically: true, encoding: .utf8)
+check(CallNote.recent(5, in: recentFolder, root: vault.path).map(\.app) == ["Call 6", "Call 5", "Call 4", "Call 3", "Call 2"], "recent calls are the newest five")
+
+// A call started by hand finds its app
+m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0))
+check(m.likelyCallApp(now: at(1)) == nil, "no app without a live mic")
+_ = m.micChanged(true, now: at(1))
+m.dismissed(promptId: "detect:1", now: at(2))
+check(m.likelyCallApp(now: at(3)) == "us.zoom.xos", "a dismissed call can still be started by hand")
+
+// Echoes are caught in languages without spaces
+let japanese = [Segment(speaker: .them, startMs: 0, endMs: 3_000, text: "契約書を金曜日までに送ってください"), Segment(speaker: .me, startMs: 200, endMs: 3_100, text: "契約書を金曜日までに送ってください")]
+check(EchoFilter.removeEchoes(from: japanese).count == 1, "echo filter works without spaces")
+
 let discarded = CallJournal(app: "Zoom", calendar: nil, startedAt: at(0), in: unfinished)!
 discarded.delete()
 check(try FileManager.default.contentsOfDirectory(atPath: unfinished.path).isEmpty, "saved call's journal is deleted")

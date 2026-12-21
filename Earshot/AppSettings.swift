@@ -8,6 +8,8 @@ final class AppSettings: ObservableObject {
         static let destination = "destination"
         static let subfolder = "subfolder"
         static let hasCompletedSetup = "hasCompletedSetup"
+        static let language = "language"
+        static let addsSummaries = "addsSummaries"
     }
 
     /// Notes are the same Markdown either way; a vault adds attendee links
@@ -34,6 +36,15 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(hasCompletedSetup, forKey: Key.hasCompletedSetup) }
     }
 
+    /// The language spoken on calls, as a BCP 47 tag.
+    @Published var language: String {
+        didSet { UserDefaults.standard.set(language, forKey: Key.language) }
+    }
+
+    @Published var addsSummaries: Bool {
+        didSet { UserDefaults.standard.set(addsSummaries, forKey: Key.addsSummaries) }
+    }
+
     @Published var launchAtLogin: Bool {
         didSet {
             do {
@@ -51,6 +62,8 @@ final class AppSettings: ObservableObject {
             ?? (savedFolder != nil || Self.obsidianInstalled ? .obsidian : .folder)
         subfolder = UserDefaults.standard.string(forKey: Key.subfolder) ?? "Calls"
         hasCompletedSetup = UserDefaults.standard.bool(forKey: Key.hasCompletedSetup)
+        language = UserDefaults.standard.string(forKey: Key.language) ?? "en-US"
+        addsSummaries = UserDefaults.standard.bool(forKey: Key.addsSummaries)
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 

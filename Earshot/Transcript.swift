@@ -13,6 +13,13 @@ struct Segment: Codable {
     let text: String
 }
 
+/// A stretch the user asked Earshot not to transcribe.
+struct Pause: Codable, Equatable {
+    let pausedMs: UInt64
+    /// Nil when the call ended while still paused.
+    let resumedMs: UInt64?
+}
+
 /// Final segments from both recognizers. Callbacks arrive on recognizer
 /// threads, so every access goes through the lock.
 final class TranscriptBuffer {
@@ -68,7 +75,12 @@ enum EchoFilter {
     }
 
     private static func tokens(_ text: String) -> Set<String> {
-        Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        // Word enumeration also splits languages written without spaces.
+        var words = Set<String>()
+        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { word, _, _, _ in
+            if let word { words.insert(word.lowercased()) }
+        }
+        return words
     }
 }
 
@@ -78,6 +90,7 @@ struct CallTranscript {
     let startedAt: Date
     let endedAt: Date
     let segments: [Segment]
+    let pauses: [Pause]
     /// Set when the transcript stops before the call did; the note keeps what
     /// arrived before that.
     let endedEarly: EarlyEnd?

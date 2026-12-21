@@ -12,7 +12,12 @@ final class AppState: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .watching
-    @Published private(set) var lastNote: URL?
+    @Published private(set) var recentCalls: [CallNote] = []
+    @Published private(set) var progress = CallSession.Progress()
+    @Published private(set) var isPaused = false
+    /// Nothing at all has been transcribed a minute into the call.
+    @Published private(set) var heardNothing = false
+    private static let silenceLimit: TimeInterval = 60
     @Published private(set) var lastError: String?
 
     let settings = AppSettings()
@@ -20,7 +25,8 @@ final class AppState: ObservableObject {
     private var callEndWatcher: CallEndWatcher?
     /// Detection prompts currently on screen, by notification route.
     private var prompts: [String: DetectionMachine.Prompt] = [:]
-    private let worker = DispatchQueue(label: "com.halfwoods.earshot.session")
+    private var progressTimer: Timer?
+    private let worker = CallSession.queue
     private let notices = DispatchQueue(label: "com.halfwoods.earshot.notices")
 
     /// Notification actions arrive through a C callback with no context.
@@ -37,6 +43,12 @@ final class AppState: ObservableObject {
         CallDetector.shared.onAction = { [weak self] action in self?.handle(action) }
         CallDetector.shared.start()
         recoverUnfinishedCalls()
+        refreshRecentCalls()
+        // Notes can be added, renamed or deleted outside Earshot, so look again
+        // each time the menu opens.
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshRecentCalls() }
+        }
         if !settings.hasCompletedSetup {
             DispatchQueue.main.async { SetupWindow.show(state: self) }
         }
@@ -87,15 +99,26 @@ final class AppState: ObservableObject {
 
     // MARK: Transcription
 
-    func startTranscribing(app: WatchedApp?) {
+    /// Started from the menu, for calls whose notification was missed or that
+    /// Earshot didn't notice.
+    func transcribeNow() {
+        startTranscribing(app: CallDetector.shared.likelyCallApp)
+    }
+
+    private func startTranscribing(app: WatchedApp?) {
         guard phase == .watching else { return }
         phase = .starting
         lastError = nil
+        SpeechTest.shared.interruptForCall()
         CallDetector.shared.setRecording(true)
+        let shown = Array(prompts.keys)
+        prompts = [:]
+        notices.async { shown.forEach { _ = MeetingNotifier.shared.clear(route: $0) } }
         let appName = app?.name ?? "Call"
+        let language = settings.language
         worker.async {
             let calendar = CalendarMatcher.match(app: app)
-            let session = CallSession(app: appName, calendar: calendar)
+            let session = CallSession(app: appName, calendar: calendar, language: language)
             do {
                 try CallSession.requestPermissions()
                 try session.start()
@@ -113,11 +136,44 @@ final class AppState: ObservableObject {
     private func didStart(_ session: CallSession, app: WatchedApp?) {
         self.session = session
         phase = .recording(title: session.calendar?.title ?? session.app, since: session.startedAt)
+        progress = session.progress
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateProgress() }
+        }
         guard let app else { return }
         let watcher = CallEndWatcher { [weak self] _ in self?.stop(callEnded: true) }
         if watcher.start(app: app) {
             callEndWatcher = watcher
         }
+    }
+
+    private func updateProgress() {
+        guard let session else { return }
+        let latest = session.progress
+        if latest != progress { progress = latest }
+        let silent = latest.lastLine == nil && !isPaused && Date().timeIntervalSince(session.startedAt) > Self.silenceLimit
+        if silent != heardNothing { heardNothing = silent }
+    }
+
+    func togglePause() {
+        guard let session else { return }
+        isPaused.toggle()
+        session.setPaused(isPaused)
+    }
+
+    /// What the menu-bar icon's colour says.
+    enum Light {
+        case off, transcribing, paused, trouble
+    }
+
+    var light: Light {
+        guard case .recording = phase else { return .off }
+        if progress.recognizerFailed || heardNothing { return .trouble }
+        return isPaused ? .paused : .transcribing
+    }
+
+    var isIdle: Bool {
+        phase == .watching && prompts.isEmpty && !SpeechTest.shared.isRunning && !CallDetector.shared.micActive
     }
 
     /// `callEnded` is true when the call app hung up, so the next mic use
@@ -128,8 +184,13 @@ final class AppState: ObservableObject {
         self.session = nil
         callEndWatcher?.stop()
         callEndWatcher = nil
+        progressTimer?.invalidate()
+        progressTimer = nil
+        isPaused = false
+        heardNothing = false
         let callsFolder = settings.callsFolder
         let obsidianLinks = settings.usesObsidian
+        let summaryLanguage = settings.addsSummaries ? settings.language : nil
         worker.async {
             let transcript = session.finish()
             let result = Result { try NoteWriter.save(transcript, to: callsFolder, obsidianLinks: obsidianLinks) }
@@ -139,7 +200,10 @@ final class AppState: ObservableObject {
                 switch result {
                 case .success(let url):
                     session.discardJournal()
-                    self.lastNote = url
+                    self.refreshRecentCalls()
+                    if let summaryLanguage {
+                        self.addSummary(of: transcript, to: url, obsidianLinks: obsidianLinks, language: summaryLanguage)
+                    }
                     self.post(title: "Call saved", body: url.deletingPathExtension().lastPathComponent, route: "note:\(url.path)")
                 case .failure(let error):
                     self.report("The note wasn't saved: \(error.localizedDescription)", title: "Earshot couldn't save the call")
@@ -158,7 +222,7 @@ final class AppState: ObservableObject {
             let notes = CallJournal.recoverAll(to: callsFolder, obsidianLinks: obsidianLinks)
             guard let last = notes.last else { return }
             Task { @MainActor in
-                self.lastNote = last
+                self.refreshRecentCalls()
                 let body = notes.count == 1
                     ? last.deletingPathExtension().lastPathComponent
                     : "\(notes.count) calls were cut off; their notes are saved."
@@ -169,8 +233,31 @@ final class AppState: ObservableObject {
 
     // MARK: Notes and notices
 
-    func openLastNote() {
-        if let lastNote { open(note: lastNote) }
+    /// The note is saved first; the summary joins it when it's ready.
+    private func addSummary(of transcript: CallTranscript, to note: URL, obsidianLinks: Bool, language: String) {
+        guard !transcript.segments.isEmpty else { return }
+        Task.detached {
+            guard let summary = await Summarizer.summarize(transcript, language: language) else { return }
+            do {
+                try NoteWriter.add(summary, to: note, written: NoteWriter.render(transcript, obsidianLinks: obsidianLinks))
+            } catch {
+                NSLog("[Earshot] Couldn't add the summary: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func refreshRecentCalls() {
+        guard let root = settings.folderPath, let folder = settings.callsFolder else { return }
+        notices.async {
+            let calls = CallNote.recent(5, in: folder, root: root)
+            Task { @MainActor in
+                if calls != self.recentCalls { self.recentCalls = calls }
+            }
+        }
+    }
+
+    func open(_ call: CallNote) {
+        open(note: call.url)
     }
 
     /// Opens the note in Obsidian when it's inside the vault, and in the

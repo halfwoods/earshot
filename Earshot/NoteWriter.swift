@@ -52,11 +52,49 @@ enum NoteWriter {
         if transcript.segments.isEmpty {
             lines.append("_No speech was transcribed._")
         }
-        for turn in turns(transcript.segments) {
-            lines.append("**\(turn.speaker.rawValue)** [\(timestamp(turn.startMs))]: \(singleLine(turn.text))")
-            lines.append("")
+        let them = otherPerson(on: transcript) ?? Speaker.them.rawValue
+        func write(_ segments: [Segment]) {
+            for turn in turns(segments) {
+                let speaker = turn.speaker == .them ? them : turn.speaker.rawValue
+                lines += ["**\(speaker)** [\(timestamp(turn.startMs))]: \(singleLine(turn.text))", ""]
+            }
         }
+        var rest = transcript.segments[...]
+        for pause in transcript.pauses {
+            let before = rest.prefix { $0.startMs < pause.pausedMs }
+            write(Array(before))
+            rest = rest.dropFirst(before.count)
+            let end = pause.resumedMs.map { "to \(timestamp($0))" } ?? "until the call ended"
+            lines += ["_Paused from \(timestamp(pause.pausedMs)) \(end)._", ""]
+        }
+        write(Array(rest))
         return lines.joined(separator: "\n")
+    }
+
+    /// The name to use instead of Them when the calendar lists exactly one
+    /// other person. Asterisks and underscores would break the bold label.
+    static func otherPerson(on transcript: CallTranscript) -> String? {
+        guard let attendees = transcript.calendar?.attendees, attendees.count == 1,
+              let name = personName(attendees[0]) else { return nil }
+        let label = singleLine(clean(name, removing: "*_`"))
+        return label.isEmpty || label.lowercased() == Speaker.me.rawValue.lowercased() ? nil : label
+    }
+
+    /// Puts a summary above the transcript. Does nothing when the note has
+    /// changed since Earshot wrote it, so an edit is never overwritten.
+    static func add(_ summary: CallSummary, to note: URL, written markdown: String) throws {
+        guard try String(contentsOf: note, encoding: .utf8) == markdown,
+              let heading = markdown.range(of: "\n# "),
+              let headingEnd = markdown.range(of: "\n\n", range: heading.upperBound..<markdown.endIndex) else { return }
+        var lines = ["## Summary", "", singleLine(summary.overview), ""]
+        let items = summary.actionItems.map(singleLine).filter { !$0.isEmpty }
+        if !items.isEmpty {
+            lines += ["## Action items", ""] + items.map { "- \($0)" } + [""]
+        }
+        lines += ["_Written on this Mac by Apple Intelligence. Check it against the transcript._", "", "## Transcript", "", ""]
+        var updated = markdown
+        updated.insert(contentsOf: lines.joined(separator: "\n"), at: headingEnd.upperBound)
+        try updated.write(to: note, atomically: true, encoding: .utf8)
     }
 
     /// Consecutive segments from one speaker read as a single turn.
