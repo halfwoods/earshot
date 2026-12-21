@@ -108,7 +108,7 @@ struct Demo: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(Color(red: 0.12, green: 0.44, blue: 0.92), in: RoundedRectangle(cornerRadius: 9))
+                .background(LinearGradient(colors: [Color(red: 0.55, green: 0.45, blue: 1), Color(red: 0.36, green: 0.27, blue: 0.85)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 14, weight: .semibold))
                 Text(text).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
