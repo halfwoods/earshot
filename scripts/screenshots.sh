@@ -12,6 +12,8 @@ perl -pe 's/^private struct SetupView/struct SetupView/; s/\@State private var s
   Earshot/Views.swift > "$work/Views.swift"
 grep -q "SnapshotStep.value" "$work/Views.swift"
 grep -q "^struct SetupView" "$work/Views.swift"
+# The speech test step is shown finished, with sample words.
+perl -pe 's/private\(set\) var (phase|mine|theirs)/var $1/' Earshot/SpeechTest.swift > "$work/SpeechTest.swift"
 
 # Two sample vaults for the vault picker.
 home="$work/home"
@@ -36,11 +38,11 @@ EOF
 
 sources=()
 for file in Earshot/*.swift Earshot/System/*.swift; do
-  case "$file" in Earshot/EarshotApp.swift|Earshot/Updater.swift|Earshot/Views.swift) ;; *) sources+=("$file") ;; esac
+  case "$file" in Earshot/EarshotApp.swift|Earshot/Updater.swift|Earshot/Views.swift|Earshot/SpeechTest.swift) ;; *) sources+=("$file") ;; esac
 done
 cp scripts/Screenshots.swift "$work/main.swift"
 swiftc -swift-version 5 -o "$app/Contents/MacOS/Screenshots" \
-  "$work/main.swift" "$work/Views.swift" "${sources[@]}" 2>&1 | grep -E "error" || true
+  "$work/main.swift" "$work/Views.swift" "$work/SpeechTest.swift" "${sources[@]}" 2>&1 | grep -E "error" || true
 test -x "$app/Contents/MacOS/Screenshots"
 
 mkdir -p .github/assets

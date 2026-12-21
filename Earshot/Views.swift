@@ -473,3 +473,48 @@ private struct SetupView: View {
         }
     }
 }
+
+/// A plain icon while waiting. During a call it gets a colour: green while
+/// transcribing, orange while paused, red when something needs a look.
+struct MenuBarIcon: View {
+    let light: AppState.Light
+    let isBusy: Bool
+
+    var body: some View {
+        if let color {
+            Image(nsImage: Self.colored(color))
+                .accessibilityLabel(description)
+        } else {
+            Image(systemName: isBusy ? "waveform.circle.fill" : "waveform")
+                .accessibilityLabel("Earshot")
+        }
+    }
+
+    private var color: NSColor? {
+        switch light {
+        case .off: return nil
+        case .transcribing: return .systemGreen
+        case .paused: return .systemOrange
+        case .trouble: return .systemRed
+        }
+    }
+
+    private var description: String {
+        switch light {
+        case .off: return "Earshot"
+        case .transcribing: return "Earshot, transcribing"
+        case .paused: return "Earshot, paused"
+        case .trouble: return "Earshot, needs attention"
+        }
+    }
+
+    /// The menu bar draws template images in one colour, so this one isn't a template.
+    private static func colored(_ color: NSColor) -> NSImage {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+            .applying(.init(paletteColors: [.white, color]))
+        let image = NSImage(systemSymbolName: "waveform.circle.fill", accessibilityDescription: nil)!
+            .withSymbolConfiguration(configuration)!
+        image.isTemplate = false
+        return image
+    }
+}

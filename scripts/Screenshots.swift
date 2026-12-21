@@ -100,8 +100,11 @@ UserDefaults.standard.set("Calls", forKey: "subfolder")
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
-let shots: [(Int, String)] = [(0, "welcome"), (1, "notes"), (2, "calendar"), (4, "claude")]
+let shots: [(Int, String)] = [(1, "notes"), (4, "test"), (5, "claude")]
 MainActor.assumeIsolated {
+    SpeechTest.shared.mine = "Testing, one two three."
+    SpeechTest.shared.theirs = "This is the other side of the call."
+    SpeechTest.shared.phase = .finished
     for (step, name) in shots {
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             try! render(step: step, appearance: appearance, to: output.appendingPathComponent("\(name)-\(suffix).png"))
