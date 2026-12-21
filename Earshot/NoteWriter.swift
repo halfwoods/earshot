@@ -122,7 +122,7 @@ enum NoteWriter {
     }
 
     private static func title(of transcript: CallTranscript) -> String {
-        singleLine(transcript.calendar?.title ?? "\(transcript.app) call")
+        singleLine(transcript.calendar?.title ?? CallTranscript.title(app: transcript.app))
     }
 
     private static func fileName(for transcript: CallTranscript) -> String {

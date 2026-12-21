@@ -114,7 +114,7 @@ final class AppState: ObservableObject {
         let shown = Array(prompts.keys)
         prompts = [:]
         notices.async { shown.forEach { _ = MeetingNotifier.shared.clear(route: $0) } }
-        let appName = app?.name ?? "Call"
+        let appName = app?.name ?? CallTranscript.unknownApp
         let language = settings.language
         worker.async {
             let calendar = CalendarMatcher.match(app: app)

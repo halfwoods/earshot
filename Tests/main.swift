@@ -166,6 +166,9 @@ for day in 0..<7 {
 try "# mine".write(to: recentFolder.appendingPathComponent("Zebra.md"), atomically: true, encoding: .utf8)
 check(CallNote.recent(5, in: recentFolder, root: vault.path).map(\.app) == ["Call 6", "Call 5", "Call 4", "Call 3", "Call 2"], "recent calls are the newest five")
 
+let byHand = CallTranscript(app: CallTranscript.unknownApp, calendar: nil, startedAt: at(0), endedAt: at(60), segments: [], pauses: [], endedEarly: nil)
+check(NoteWriter.render(byHand, obsidianLinks: false).contains("\n# Call — "), "a call with no app is just Call")
+
 // A call started by hand finds its app
 m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0))
 check(m.likelyCallApp(now: at(1)) == nil, "no app without a live mic")

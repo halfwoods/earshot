@@ -85,6 +85,14 @@ enum EchoFilter {
 }
 
 struct CallTranscript {
+    /// The app name for a call started by hand with no call app found.
+    static let unknownApp = "Call"
+
+    /// The title of a call that matched no calendar event.
+    static func title(app: String) -> String {
+        app == unknownApp ? app : "\(app) call"
+    }
+
     let app: String
     let calendar: CalendarMatch?
     let startedAt: Date

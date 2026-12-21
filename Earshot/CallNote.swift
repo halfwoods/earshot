@@ -68,7 +68,7 @@ struct CallNote: Equatable {
         return CallNote(
             url: url,
             relativePath: relative,
-            title: fields["title"] ?? "\(fields["app"] ?? "Unknown") call",
+            title: fields["title"] ?? CallTranscript.title(app: fields["app"] ?? "Unknown"),
             date: fields["date"] ?? "",
             start: fields["start"] ?? "",
             duration: fields["duration"] ?? "",
