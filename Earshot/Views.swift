@@ -239,13 +239,14 @@ struct ClaudeSection: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Connect Earshot to Claude so you can ask about your calls: “What did Jane say about pricing last week?” Claude gets four read-only tools: list calls, open a call, search calls and get the latest call. It can't change or delete anything.")
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Connect Earshot to Claude, then ask about your calls in your own words. Claude can list, read and search your transcripts. It can't change or delete them.")
 
-            GroupBox("Claude Desktop") {
-                VStack(alignment: .leading, spacing: 6) {
+            GroupBox("1. Connect Claude") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Claude Desktop").font(.headline)
                     if addedToDesktop {
-                        Label("Connected. Quit and reopen Claude Desktop if Earshot's tools don't show yet.", systemImage: "checkmark.circle.fill")
+                        Label("Connected. Quit and reopen Claude Desktop if Earshot doesn't show up yet.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     } else {
                         Button("Add Earshot to Claude Desktop") {
@@ -262,13 +263,8 @@ struct ClaudeSection: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
-            }
-
-            GroupBox("Claude Code") {
-                VStack(alignment: .leading, spacing: 6) {
+                    Divider()
+                    Text("Claude Code").font(.headline)
                     Text("Run this once in Terminal:").font(.callout)
                     copyable(ClaudeConnection.claudeCodeCommand, label: "Copy command")
                 }
@@ -276,13 +272,42 @@ struct ClaudeSection: View {
                 .padding(4)
             }
 
-            GroupBox("Scheduled tasks") {
+            GroupBox("2. Ask about your calls") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Claude can turn transcripts into meeting notes, or file calls by attendee, on a schedule. In the Claude desktop app, start a Claude Code session in your notes folder, paste one of these, and ask Claude to make it a scheduled task.")
+                    Text("Start a new chat and ask anything, for example:").font(.callout)
+                    ForEach(ClaudeConnection.exampleQuestions, id: \.self) { question in
+                        HStack {
+                            Text("“\(question)”")
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            CopyButton(text: question, label: "Copy")
+                        }
+                    }
+                    Text("Claude finds the right calls by date, attendee or what was said. If it doesn't use Earshot, check that Earshot is turned on in the chat's connectors.")
                         .font(.callout)
-                    copyable(ClaudeConnection.meetingNotesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy meeting-notes prompt")
-                    copyable(ClaudeConnection.attendeesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy people-pages prompt")
-                    Text("Scheduled tasks run while your Mac is awake and Claude is open.")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+            GroupBox("3. Have Claude write notes for you (optional)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("A scheduled task runs a prompt for you at set times, so notes appear without you asking.")
+                        .font(.callout)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("1. In Claude Desktop, open **Code** and start a session in your notes folder")
+                            + (folderName.map { Text(", ") + Text($0).bold() } ?? Text(""))
+                            + Text(".")
+                        Text("2. Copy one of the prompts below and send it.")
+                        Text("3. Ask Claude to “make this a scheduled task”.")
+                    }
+                    .font(.callout)
+                    prompt("Meeting notes", detail: "Every weekday at 6 pm, writes a note for each new call with a summary, decisions and action items, in a “Meeting notes” folder.",
+                           text: ClaudeConnection.meetingNotesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder))
+                    prompt("People pages", detail: "Every Friday at 5 pm, keeps a page for each person in a “People” folder, listing the calls they were on.",
+                           text: ClaudeConnection.attendeesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder))
+                    Text("You can change the times or folders in the prompt before sending it. Scheduled tasks run while your Mac is awake and Claude is open.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -305,6 +330,18 @@ struct ClaudeSection: View {
             if let message {
                 Text(message).foregroundStyle(.red)
             }
+        }
+    }
+
+    private var folderName: String? {
+        settings.folderPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+
+    private func prompt(_ title: String, detail: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.headline)
+            Text(detail).font(.callout).foregroundStyle(.secondary)
+            copyable(text, label: "Copy prompt")
         }
     }
 
@@ -446,7 +483,7 @@ private struct SetupView: View {
         case 0:
             VStack(alignment: .leading, spacing: 12) {
                 Text("Earshot turns your calls into Markdown notes, in Obsidian or any folder you choose.")
-                Label("When a call starts in Zoom, Teams, Meet, Slack, FaceTime or a dialer, you get a notification with **Transcribe**.", systemImage: "bell")
+                Label("When a call starts in Zoom, Teams, Meet, Slack, FaceTime, WhatsApp or a dialer, you get a notification with **Transcribe**, and the menu bar icon turns blue.", systemImage: "bell")
                 Label("Both sides are transcribed live on your Mac with Apple's speech recognition. Audio is never saved.", systemImage: "waveform")
                 Label("When the call ends, the transcript is saved as a note named after the calendar event, listing its attendees.", systemImage: "doc.text")
                 Label("Optionally, Claude can search your calls and write meeting notes from them.", systemImage: "sparkles")
@@ -493,6 +530,7 @@ struct MenuBarIcon: View {
     private var color: NSColor? {
         switch light {
         case .off: return nil
+        case .detected: return .systemBlue
         case .transcribing: return .systemGreen
         case .paused: return .systemOrange
         case .trouble: return .systemRed
@@ -502,6 +540,7 @@ struct MenuBarIcon: View {
     private var description: String {
         switch light {
         case .off: return "Earshot"
+        case .detected: return "Earshot, call detected"
         case .transcribing: return "Earshot, transcribing"
         case .paused: return "Earshot, paused"
         case .trouble: return "Earshot, needs attention"

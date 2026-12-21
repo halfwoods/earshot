@@ -64,6 +64,15 @@ final class MeetingNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let startActionId = "EARSHOT_START_RECORDING"
     private let joinActionId = "EARSHOT_JOIN"
     private let dismissActionId = "EARSHOT_DISMISS"
+    private let viewSummaryActionId = "EARSHOT_VIEW_SUMMARY"
+    private let viewTranscriptActionId = "EARSHOT_VIEW_TRANSCRIPT"
+    private let openNoteActionId = "EARSHOT_OPEN_NOTE"
+    private let revealActionId = "EARSHOT_SHOW_IN_FINDER"
+    /// "Call saved" notifications. A note in an Obsidian vault can open at a
+    /// heading; a note in a plain folder can only open whole.
+    static let savedCategoryId = "EARSHOT_CALL_SAVED"
+    static let savedWithSummaryCategoryId = "EARSHOT_CALL_SAVED_SUMMARY"
+    static let savedFileCategoryId = "EARSHOT_CALL_SAVED_FILE"
     private let routeKey = "route"
 
     // `UNUserNotificationCenter.current()` aborts the process with
@@ -252,7 +261,18 @@ final class MeetingNotifier: NSObject, UNUserNotificationCenterDelegate {
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
-        center.setNotificationCategories([detection, calendarJoin, calendarStart])
+        func action(_ identifier: String, _ title: String) -> UNNotificationAction {
+            UNNotificationAction(identifier: identifier, title: title, options: [])
+        }
+        let summary = action(viewSummaryActionId, "View summary")
+        let transcript = action(viewTranscriptActionId, "View transcript")
+        let reveal = action(revealActionId, "Show in Finder")
+        let saved = [
+            UNNotificationCategory(identifier: Self.savedCategoryId, actions: [transcript, reveal], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.savedWithSummaryCategoryId, actions: [summary, transcript, reveal], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.savedFileCategoryId, actions: [action(openNoteActionId, "Open note"), reveal], intentIdentifiers: []),
+        ]
+        center.setNotificationCategories(Set([detection, calendarJoin, calendarStart] + saved))
     }
 
     func show(title: String, body: String, route: String, joinAction: Bool) -> Bool {
@@ -374,7 +394,13 @@ final class MeetingNotifier: NSObject, UNUserNotificationCenterDelegate {
         center.removeDeliveredNotifications(withIdentifiers: [responseIdentifier])
         let token: String
         switch response.actionIdentifier {
-        case startActionId, joinActionId, UNNotificationDefaultActionIdentifier:
+        case viewSummaryActionId:
+            token = "summary"
+        case viewTranscriptActionId:
+            token = "transcript"
+        case revealActionId:
+            token = "reveal"
+        case startActionId, joinActionId, openNoteActionId, UNNotificationDefaultActionIdentifier:
             // An explicit action button or a tap on the banner body both mean "yes".
             token = "start"
         default:

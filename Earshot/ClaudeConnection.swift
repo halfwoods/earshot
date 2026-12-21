@@ -49,6 +49,16 @@ enum ClaudeConnection {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Shown in Settings so people know what they can ask once connected.
+    static let exampleQuestions = [
+        "What did I agree to on my last call?",
+        "Summarise yesterday's call with Acme and list the next steps.",
+        "What has Jane said about pricing across our calls?",
+        "Which calls this week mentioned the renewal?",
+        "Write a follow-up email from my last call.",
+        "What questions came up most in this month's calls?",
+    ]
+
     /// Prompts for Claude scheduled tasks. Claude reads calls through the
     /// MCP tools and writes notes into the notes folder the task runs in.
     /// Transcripts are recognised by their type property, so the prompts

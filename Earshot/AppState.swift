@@ -19,12 +19,15 @@ final class AppState: ObservableObject {
     @Published private(set) var heardNothing = false
     private static let silenceLimit: TimeInterval = 60
     @Published private(set) var lastError: String?
+    /// Notifications are blocked, so calls can only be announced in the menu bar.
+    @Published private(set) var notificationsOff = false
 
     let settings = AppSettings()
     private var session: CallSession?
     private var callEndWatcher: CallEndWatcher?
-    /// Detection prompts currently on screen, by notification route.
-    private var prompts: [String: DetectionMachine.Prompt] = [:]
+    /// Detection prompts currently on screen, by notification route. Also
+    /// shown in the menu, in case the notification was missed or blocked.
+    @Published private(set) var prompts: [String: DetectionMachine.Prompt] = [:]
     private var progressTimer: Timer?
     private let worker = CallSession.queue
     private let notices = DispatchQueue(label: "com.halfwoods.earshot.notices")
@@ -47,8 +50,12 @@ final class AppState: ObservableObject {
         // Notes can be added, renamed or deleted outside Earshot, so look again
         // each time the menu opens.
         NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshRecentCalls() }
+            MainActor.assumeIsolated {
+                self?.refreshRecentCalls()
+                self?.checkNotifications()
+            }
         }
+        checkNotifications()
         if !settings.hasCompletedSetup {
             DispatchQueue.main.async { SetupWindow.show(state: self) }
         }
@@ -60,7 +67,7 @@ final class AppState: ObservableObject {
         switch action {
         case .show(let prompt):
             prompts[prompt.id] = prompt
-            let title = prompt.isBrowser ? "Call detected in \(prompt.appName)" : "\(prompt.appName) call detected"
+            let title = prompt.title
             let body = settings.usesObsidian ? "Transcribe it into Obsidian?" : "Transcribe it into your notes?"
             notices.async {
                 _ = MeetingNotifier.shared.show(
@@ -76,9 +83,41 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// The call shown in the menu while its notification is up.
+    var detectedPrompt: DetectionMachine.Prompt? {
+        prompts.values.max { $0.id < $1.id }
+    }
+
+    /// Answers a detected call from the menu instead of its notification.
+    func answer(_ prompt: DetectionMachine.Prompt, transcribe: Bool) {
+        notices.async { _ = MeetingNotifier.shared.clear(route: prompt.id) }
+        handleNotification(token: transcribe ? "start" : "dismiss", route: prompt.id)
+    }
+
+    private func checkNotifications() {
+        Task {
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            notificationsOff = settings.authorizationStatus == .denied || settings.alertStyle == .none
+        }
+    }
+
+    func openNotificationSettings() {
+        let id = Bundle.main.bundleIdentifier ?? "com.halfwoods.earshot"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     private func handleNotification(token: String, route: String) {
         if route.hasPrefix("note:") {
-            if token == "start" { open(note: URL(fileURLWithPath: String(route.dropFirst("note:".count)))) }
+            let note = URL(fileURLWithPath: String(route.dropFirst("note:".count)))
+            switch token {
+            case "summary": open(note: note, heading: "Summary")
+            case "transcript": open(note: note, heading: NoteWriter.hasSummary(note) ? "Transcript" : nil)
+            case "reveal": NSWorkspace.shared.activateFileViewerSelecting([note])
+            case "start": open(note: note)
+            default: break
+            }
             return
         }
         guard let prompt = prompts.removeValue(forKey: route) else { return }
@@ -163,11 +202,11 @@ final class AppState: ObservableObject {
 
     /// What the menu-bar icon's colour says.
     enum Light {
-        case off, transcribing, paused, trouble
+        case off, detected, transcribing, paused, trouble
     }
 
     var light: Light {
-        guard case .recording = phase else { return .off }
+        guard case .recording = phase else { return phase == .watching && !prompts.isEmpty ? .detected : .off }
         if progress.recognizerFailed || heardNothing { return .trouble }
         return isPaused ? .paused : .transcribing
     }
@@ -201,10 +240,15 @@ final class AppState: ObservableObject {
                 case .success(let url):
                     session.discardJournal()
                     self.refreshRecentCalls()
-                    if let summaryLanguage {
-                        self.addSummary(of: transcript, to: url, obsidianLinks: obsidianLinks, language: summaryLanguage)
+                    // With summaries on, the notification waits for the summary so
+                    // its View summary button has something to show.
+                    Task {
+                        var hasSummary = false
+                        if let summaryLanguage {
+                            hasSummary = await Self.addSummary(of: transcript, to: url, obsidianLinks: obsidianLinks, language: summaryLanguage)
+                        }
+                        self.postSaved(url, title: "Call saved", hasSummary: hasSummary)
                     }
-                    self.post(title: "Call saved", body: url.deletingPathExtension().lastPathComponent, route: "note:\(url.path)")
                 case .failure(let error):
                     self.report("The note wasn't saved: \(error.localizedDescription)", title: "Earshot couldn't save the call")
                 }
@@ -223,10 +267,11 @@ final class AppState: ObservableObject {
             guard let last = notes.last else { return }
             Task { @MainActor in
                 self.refreshRecentCalls()
-                let body = notes.count == 1
-                    ? last.deletingPathExtension().lastPathComponent
-                    : "\(notes.count) calls were cut off; their notes are saved."
-                self.post(title: "Recovered an unfinished call", body: body, route: notes.count == 1 ? "note:\(last.path)" : nil)
+                if notes.count == 1 {
+                    self.postSaved(last, title: "Recovered an unfinished call", hasSummary: false)
+                } else {
+                    self.post(title: "Recovered unfinished calls", body: "\(notes.count) calls were cut off; their notes are saved.", route: nil)
+                }
             }
         }
     }
@@ -234,15 +279,15 @@ final class AppState: ObservableObject {
     // MARK: Notes and notices
 
     /// The note is saved first; the summary joins it when it's ready.
-    private func addSummary(of transcript: CallTranscript, to note: URL, obsidianLinks: Bool, language: String) {
-        guard !transcript.segments.isEmpty else { return }
-        Task.detached {
-            guard let summary = await Summarizer.summarize(transcript, language: language) else { return }
-            do {
-                try NoteWriter.add(summary, to: note, written: NoteWriter.render(transcript, obsidianLinks: obsidianLinks))
-            } catch {
-                NSLog("[Earshot] Couldn't add the summary: \(error.localizedDescription)")
-            }
+    /// Whether a summary was added to the note.
+    private nonisolated static func addSummary(of transcript: CallTranscript, to note: URL, obsidianLinks: Bool, language: String) async -> Bool {
+        guard !transcript.segments.isEmpty,
+              let summary = await Summarizer.summarize(transcript, language: language) else { return false }
+        do {
+            return try NoteWriter.add(summary, to: note, written: NoteWriter.render(transcript, obsidianLinks: obsidianLinks))
+        } catch {
+            NSLog("[Earshot] Couldn't add the summary: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -262,17 +307,22 @@ final class AppState: ObservableObject {
 
     /// Opens the note in Obsidian when it's inside the vault, and in the
     /// default Markdown app otherwise (including in folder mode).
-    private func open(note: URL) {
-        var components = URLComponents()
-        components.scheme = "obsidian"
-        components.host = "open"
-        components.queryItems = [URLQueryItem(name: "path", value: note.path)]
-        let inVault = settings.usesObsidian && (settings.folderPath.map { note.path.hasPrefix($0) } ?? false)
-        if inVault, let url = components.url, NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
-            NSWorkspace.shared.open(url)
-        } else {
-            NSWorkspace.shared.open(note)
-        }
+    private func open(note: URL, heading: String? = nil) {
+        NSWorkspace.shared.open(obsidianURL(for: note, heading: heading) ?? note)
+    }
+
+    /// nil when the note isn't in the Obsidian vault or Obsidian isn't installed.
+    private func obsidianURL(for note: URL, heading: String? = nil) -> URL? {
+        guard settings.usesObsidian, let vault = settings.folderPath, note.path.hasPrefix(vault),
+              let url = NoteWriter.obsidianURL(for: note, heading: heading),
+              NSWorkspace.shared.urlForApplication(toOpen: url) != nil else { return nil }
+        return url
+    }
+
+    private func postSaved(_ note: URL, title: String, hasSummary: Bool) {
+        let category = obsidianURL(for: note) == nil ? MeetingNotifier.savedFileCategoryId
+            : hasSummary ? MeetingNotifier.savedWithSummaryCategoryId : MeetingNotifier.savedCategoryId
+        post(title: title, body: note.deletingPathExtension().lastPathComponent, route: "note:\(note.path)", category: category)
     }
 
     private func report(_ message: String, title: String) {
@@ -280,10 +330,11 @@ final class AppState: ObservableObject {
         post(title: title, body: message, route: nil)
     }
 
-    private func post(title: String, body: String, route: String?) {
+    private func post(title: String, body: String, route: String?, category: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        if let category { content.categoryIdentifier = category }
         if let route { content.userInfo = ["route": route] }
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)

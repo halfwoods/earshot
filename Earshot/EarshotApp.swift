@@ -42,8 +42,14 @@ private struct MenuContent: View {
     var body: some View {
         switch state.phase {
         case .watching:
-            Text("Watching for calls")
-            Button("Transcribe now") { state.transcribeNow() }
+            if let prompt = state.detectedPrompt {
+                Text(prompt.title)
+                Button("Transcribe this call") { state.answer(prompt, transcribe: true) }
+                Button("Not now") { state.answer(prompt, transcribe: false) }
+            } else {
+                Text("Watching for calls")
+                Button("Transcribe now") { state.transcribeNow() }
+            }
         case .starting:
             Text("Starting…")
         case .recording(let title, let since):
@@ -55,6 +61,11 @@ private struct MenuContent: View {
             Text("Saving note…")
         }
 
+        if state.notificationsOff {
+            Divider()
+            Text("Earshot's notifications are off")
+            Button("Turn them on to hear about calls…") { state.openNotificationSettings() }
+        }
         if let error = state.lastError {
             Divider()
             Text(error)

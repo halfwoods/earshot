@@ -80,12 +80,13 @@ enum NoteWriter {
         return label.isEmpty || label.lowercased() == Speaker.me.rawValue.lowercased() ? nil : label
     }
 
-    /// Puts a summary above the transcript. Does nothing when the note has
-    /// changed since Earshot wrote it, so an edit is never overwritten.
-    static func add(_ summary: CallSummary, to note: URL, written markdown: String) throws {
+    /// Puts a summary above the transcript and returns true. Does nothing when
+    /// the note has changed since Earshot wrote it, so an edit is never overwritten.
+    @discardableResult
+    static func add(_ summary: CallSummary, to note: URL, written markdown: String) throws -> Bool {
         guard try String(contentsOf: note, encoding: .utf8) == markdown,
               let heading = markdown.range(of: "\n# "),
-              let headingEnd = markdown.range(of: "\n\n", range: heading.upperBound..<markdown.endIndex) else { return }
+              let headingEnd = markdown.range(of: "\n\n", range: heading.upperBound..<markdown.endIndex) else { return false }
         var lines = ["## Summary", "", singleLine(summary.overview), ""]
         let items = summary.actionItems.map(singleLine).filter { !$0.isEmpty }
         if !items.isEmpty {
@@ -95,6 +96,24 @@ enum NoteWriter {
         var updated = markdown
         updated.insert(contentsOf: lines.joined(separator: "\n"), at: headingEnd.upperBound)
         try updated.write(to: note, atomically: true, encoding: .utf8)
+        return true
+    }
+
+    /// Only notes with a summary have a Transcript heading to jump to.
+    static func hasSummary(_ note: URL) -> Bool {
+        (try? String(contentsOf: note, encoding: .utf8))?.contains("\n## Transcript\n") ?? false
+    }
+
+    /// Opens the note in Obsidian, at a heading if given. Obsidian finds the
+    /// vault from the path and drops the .md, so the heading follows the name.
+    static func obsidianURL(for note: URL, heading: String? = nil) -> URL? {
+        var path = note.path
+        if let heading { path = note.deletingPathExtension().path + "#" + heading }
+        var components = URLComponents()
+        components.scheme = "obsidian"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "path", value: path)]
+        return components.url
     }
 
     /// Consecutive segments from one speaker read as a single turn.

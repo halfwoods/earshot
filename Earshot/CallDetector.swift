@@ -4,6 +4,8 @@ import Foundation
 struct DetectionMachine {
     static let cooldown: TimeInterval = 45
     static let extendedCooldown: TimeInterval = 150
+    /// After "Not now", the same app stays quiet this long, so a call that
+    /// drops and reconnects isn't offered twice. Any other app is still offered.
     static let debounce: TimeInterval = 60
     /// Dismissing a browser detection debounces longer: a dismissed false
     /// positive (dictation with a browser frontmost) mustn't re-fire.
@@ -17,6 +19,8 @@ struct DetectionMachine {
         let bundleId: String
         let appName: String
         let isBrowser: Bool
+
+        var title: String { isBrowser ? "Call detected in \(appName)" : "\(appName) call detected" }
     }
 
     enum Action: Equatable {
@@ -40,7 +44,7 @@ struct DetectionMachine {
     private var lastActivated: String?
     private var browserFrontmostAt: (bundleId: String, at: Date)?
     private var gatedActivatedAt: [String: Date] = [:]
-    private var lastDismissal: (at: Date, browser: Bool)?
+    private var lastDismissal: (at: Date, bundleId: String, browser: Bool)?
     private var promptCount = 0
 
     mutating func micChanged(_ active: Bool, now: Date) -> [Action] {
@@ -109,7 +113,7 @@ struct DetectionMachine {
 
     mutating func dismissed(promptId: String, now: Date) {
         guard let prompt = currentPrompt, prompt.id == promptId else { return }
-        lastDismissal = (now, prompt.isBrowser)
+        lastDismissal = (now, prompt.bundleId, prompt.isBrowser)
     }
 
     /// The call Earshot transcribed has ended; the next mic use is a new call.
@@ -147,15 +151,15 @@ struct DetectionMachine {
     }
 
     private mutating func detect(bundleId: String, now: Date) -> [Action] {
-        guard !recording, !recentlyDismissed(now: now), let app = WatchedApp.named(bundleId) else { return [] }
+        guard !recording, !recentlyDismissed(bundleId, now: now), let app = WatchedApp.named(bundleId) else { return [] }
         promptCount += 1
         let prompt = Prompt(id: "detect:\(promptCount)", bundleId: bundleId, appName: app.name, isBrowser: app.kind == .browser)
         state = .active(prompt)
         return [.show(prompt)]
     }
 
-    private func recentlyDismissed(now: Date) -> Bool {
-        guard let lastDismissal else { return false }
+    private func recentlyDismissed(_ bundleId: String, now: Date) -> Bool {
+        guard let lastDismissal, lastDismissal.bundleId == bundleId else { return false }
         let window = lastDismissal.browser ? Self.browserDebounce : Self.debounce
         return now.timeIntervalSince(lastDismissal.at) < window
     }

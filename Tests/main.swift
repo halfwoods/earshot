@@ -29,6 +29,20 @@ check(m.micChanged(true, now: at(40)).isEmpty, "native debounce blocks within 60
 _ = m.appTerminated("us.zoom.xos"); _ = m.micChanged(false, now: at(41)); _ = m.appLaunched("us.zoom.xos", now: at(42))
 check(m.micChanged(true, now: at(70)).count == 1, "native prompts again after 60 s")
 
+// "Not now" only quiets the app it was for: a call in another app is offered
+m = DetectionMachine(); _ = m.appLaunched("us.zoom.xos", now: at(0)); _ = m.micChanged(true, now: at(1))
+m.dismissed(promptId: "detect:1", now: at(2))
+_ = m.appTerminated("us.zoom.xos"); _ = m.micChanged(false, now: at(3))
+_ = m.appLaunched("com.microsoft.teams2", now: at(10))
+a = m.micChanged(true, now: at(12))
+check({ if case .show(let p) = a.first { return p.appName == "Teams" } else { return false } }(), "another app's call is offered after Not now")
+
+// Messaging apps count only while in front, like Phone
+m = DetectionMachine(); _ = m.appLaunched("net.whatsapp.WhatsApp", now: at(0)); _ = m.appActivated("com.apple.Notes", now: at(1))
+check(m.micChanged(true, now: at(2)).isEmpty, "WhatsApp in the background isn't a call")
+a = m.appActivated("net.whatsapp.WhatsApp", now: at(3))
+check({ if case .show(let p) = a.first { return p.title == "WhatsApp call detected" } else { return false } }(), "WhatsApp in front with the mic on is a call")
+
 // Browser frontmost → medium prompt; stale browser → none
 m = DetectionMachine(); _ = m.appActivated("com.google.Chrome", now: at(0))
 a = m.micChanged(true, now: at(1))
@@ -150,10 +164,14 @@ pausedJournal.delete()
 let summaryFolder = vault.appendingPathComponent("Summaries")
 let summaryNote = try NoteWriter.save(tr, to: summaryFolder, obsidianLinks: true)
 let written = NoteWriter.render(tr, obsidianLinks: true)
-try NoteWriter.add(CallSummary(overview: "Talked\n# renewal", actionItems: ["Send\nquote", " "]), to: summaryNote, written: written)
+check(!NoteWriter.hasSummary(summaryNote), "a new note has no summary")
+check(try NoteWriter.add(CallSummary(overview: "Talked\n# renewal", actionItems: ["Send\nquote", " "]), to: summaryNote, written: written), "adding a summary reports it")
+check(NoteWriter.hasSummary(summaryNote), "a summarised note has a Transcript heading")
 let summarized = try String(contentsOf: summaryNote, encoding: .utf8)
 check(summarized.contains("\n\n## Summary\n\nTalked # renewal\n\n## Action items\n\n- Send quote\n\n_Written") && summarized.contains("## Transcript\n\n**Them** [00:01]: Hello"), "summary goes above the transcript")
-try NoteWriter.add(CallSummary(overview: "Again", actionItems: []), to: summaryNote, written: written)
+check(try !NoteWriter.add(CallSummary(overview: "Again", actionItems: []), to: summaryNote, written: written), "a skipped summary reports it")
+let jump = NoteWriter.obsidianURL(for: URL(fileURLWithPath: "/Vault/Calls/Sync #2 — 2026-12-21 14:30.md"), heading: "Transcript")?.absoluteString
+check(jump == "obsidian://open?path=/Vault/Calls/Sync%20%232%20%E2%80%94%202026-12-21%2014:30%23Transcript", "Obsidian link jumps to a heading")
 check(try String(contentsOf: summaryNote, encoding: .utf8) == summarized, "an edited note is left alone")
 let parts = Summarizer.split((0..<100).map { "Me: line \($0)" }, maxBytes: 200)
 check(parts.allSatisfy { $0.utf8.count <= 201 } && parts.joined(separator: "\n").components(separatedBy: "\n").count == 100, "long transcripts split without losing lines")

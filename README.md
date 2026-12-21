@@ -19,7 +19,7 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 ## What it does
 
 <table>
-  <tr><td width="26%">🔔 <b>Notices calls</b></td><td>When Zoom, Teams, Webex, Slack, FaceTime, Phone, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with <b>Transcribe</b>.</td></tr>
+  <tr><td width="26%">🔔 <b>Notices calls</b></td><td>When Zoom, Teams, Webex, Slack, FaceTime, Phone, WhatsApp, Signal, Discord, Telegram, a dialer (Aircall, Dialpad, RingCentral, Outreach, Salesloft) or a browser meeting starts using your microphone, Earshot shows a notification with <b>Transcribe</b> and turns its menu-bar icon blue.</td></tr>
   <tr><td width="26%">🎙️ <b>Transcribes on your Mac</b></td><td>Your side (microphone) and the other side (system audio) are transcribed live with Apple's speech recognition. No audio is saved and nothing goes to a server.</td></tr>
   <tr><td width="26%">📝 <b>Files the note</b></td><td>When the call ends, the transcript is saved as a Markdown note named after the Apple Calendar event, listing the attendees. In an Obsidian vault, attendees become <code>[[links]]</code>.</td></tr>
   <tr><td width="26%">✳️ <b>Works with Claude</b></td><td>Claude Desktop and Claude Code can search and read your calls, and scheduled tasks can turn them into meeting notes.</td></tr>
@@ -82,10 +82,10 @@ The walkthrough takes about three minutes. You can run it again from the menu ba
 
 ## How a call works
 
-1. A call starts and Earshot shows **Zoom call detected** (or the name of the app). Choose **Transcribe**, or click the notification. If you missed it, or Earshot didn't notice the call, choose **Transcribe now** in the menu bar.
-2. The menu-bar icon shows how it's going: **green** while Earshot transcribes, **orange** while paused, and **red** if it hears nothing for the first minute or Apple's speech recognition stops. The menu shows the latest line it heard.
+1. A call starts and Earshot shows **Zoom call detected** (or the name of the app). Choose **Transcribe**, or click the notification. The menu-bar icon also turns **blue** and the menu offers **Transcribe this call**, so a missed or blocked notification doesn't lose the call. If Earshot didn't notice the call at all, choose **Transcribe now**. If notifications are turned off for Earshot, the menu says so, with a button to turn them back on.
+2. The menu-bar icon then shows how it's going: **green** while Earshot transcribes, **orange** while paused, and **red** if it hears nothing for the first minute or Apple's speech recognition stops. The menu shows the latest line it heard.
 3. Choose **Pause** in the menu for anything you don't want in the note, then **Resume**. The note marks the gap.
-4. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note (in Obsidian if you use a vault). You can also choose **Stop and save** in the menu at any time; a call started with **Transcribe now** when no call app was found needs this.
+4. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note, or use its buttons: **View summary** and **View transcript** jump straight to that part of the note in Obsidian, and **Show in Finder** shows the file. In a plain folder the buttons are **Open note** and **Show in Finder**. With summaries turned on, the notification waits until the summary is written. You can also choose **Stop and save** in the menu at any time; a call started with **Transcribe now** when no call app was found needs this.
 
 The menu also lists your five most recent calls.
 
@@ -93,7 +93,7 @@ The menu also lists your five most recent calls.
 
 If Earshot quits or crashes, or the Mac shuts down, during a call, the transcript up to that point isn't lost. The next time Earshot opens, it saves that note, marked as incomplete, and shows **Recovered an unfinished call**.
 
-If you choose **Not now**, Earshot won't ask again for that call. For browser calls it waits five minutes before asking again, so dictation in a browser doesn't keep triggering it.
+If you choose **Not now**, Earshot won't ask again for that call, and waits a minute before asking about the same app again (five minutes for a browser, so dictation in a browser doesn't keep triggering it). A call in a different app is always offered. WhatsApp, Signal, Discord, Telegram, FaceTime and Phone count only while they're the app in front, because they also use the microphone for voice messages.
 
 ## What a note looks like
 
@@ -134,10 +134,16 @@ Earshot includes a small read-only [MCP](https://modelcontextprotocol.io) server
 
 ### Claude Desktop
 
-Open Earshot's **Settings → Claude** and choose **Add Earshot to Claude Desktop**, then quit and reopen Claude Desktop. Ask things like:
+Open Earshot's **Settings → Claude** and choose **Add Earshot to Claude Desktop**, then quit and reopen Claude Desktop. Start a new chat and ask about your calls in your own words. Claude finds the right ones by date, attendee or what was said. For example:
 
-- "What did Jane say about pricing in last week's calls?"
-- "Summarize my latest call and list the action items."
+- "What did I agree to on my last call?"
+- "Summarise yesterday's call with Acme and list the next steps."
+- "What has Jane said about pricing across our calls?"
+- "Which calls this week mentioned the renewal?"
+- "Write a follow-up email from my last call."
+- "What questions came up most in this month's calls?"
+
+Settings → Claude has a copy button for each. If Claude doesn't use Earshot, check that Earshot is turned on in the chat's connectors.
 
 ### Claude Code
 
