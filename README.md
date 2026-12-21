@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/icon.png" alt="" width="128">
+
 # Earshot
 
 **Your calls, transcribed on your Mac and saved as notes, in Obsidian or any folder.**
@@ -86,6 +88,8 @@ The walkthrough takes about three minutes. You can run it again from the menu ba
 4. When the call app hangs up (or quits), Earshot stops by itself, saves the note and shows **Call saved**. Click it to open the note (in Obsidian if you use a vault). You can also choose **Stop and save** in the menu at any time; a call started with **Transcribe now** when no call app was found needs this.
 
 The menu also lists your five most recent calls.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/menu-dark.png"><img src=".github/assets/menu-light.png" alt="Earshot's menu during a call: what it's transcribing, the latest line it heard, Pause, Stop and save, and recent calls" width="560"></picture></p>
 
 If Earshot quits or crashes, or the Mac shuts down, during a call, the transcript up to that point isn't lost. The next time Earshot opens, it saves that note, marked as incomplete, and shows **Recovered an unfinished call**.
 
