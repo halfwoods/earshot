@@ -51,7 +51,15 @@ A free menu-bar app that notices when a call starts, transcribes both sides live
 
 Earshot is signed with a Developer ID and notarized by Apple, so it opens like any other downloaded app. It keeps itself up to date, and never installs an update during a call. You can turn that off in **Settings → General**.
 
-Prefer [Homebrew](https://brew.sh)? This installs the same app:
+Prefer [Homebrew](https://brew.sh)? These commands install the same app. Homebrew 7 asks you to trust apps from outside its own list, which is what the second one does; skip it on older versions.
+
+```bash
+brew tap halfwoods/tap
+```
+
+```bash
+brew trust --cask halfwoods/tap/earshot
+```
 
 ```bash
 brew install --cask halfwoods/tap/earshot
