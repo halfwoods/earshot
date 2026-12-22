@@ -426,8 +426,10 @@ private struct CallDetailView: View {
     /// tools let it read the call.
     private func askClaude() {
         var components = URLComponents(string: "claude://claude.ai/new")
+        // Titles come from calendar invites anyone can send, so the prompt
+        // names the call only by when it started.
         components?.queryItems = [URLQueryItem(name: "q", value: """
-            Use the Earshot tools to read my call "\(call.title)" from \(call.date) \(call.start) (\(call.relativePath)). \
+            Use the Earshot tools to read my call from \(call.date) at \(call.start). \
             What was agreed, and what should I do next?
             """)]
         if let url = components?.url { NSWorkspace.shared.open(url) }

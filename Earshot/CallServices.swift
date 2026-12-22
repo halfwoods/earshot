@@ -32,7 +32,7 @@ enum AppleNotes {
     /// The title and note are passed as arguments, never as script text.
     private static let script = """
         on run argv
-            set noteBody to item 1 of argv
+            set noteBody to read (POSIX file (item 1 of argv)) as «class utf8»
             tell application "Notes"
                 set notesAccount to default account
                 if not (exists folder "Earshot" of notesAccount) then make new folder at notesAccount with properties {name:"Earshot"}
@@ -42,9 +42,17 @@ enum AppleNotes {
         """
 
     static func add(_ call: CallNote, document: CallDocument) throws {
+        // The note goes through a file only this user can read, since any
+        // process can see another's arguments.
+        let body = FileManager.default.temporaryDirectory.appendingPathComponent("earshot-note-\(UUID().uuidString).html")
+        guard FileManager.default.createFile(atPath: body.path, contents: Data(html(for: call, document: document).utf8),
+                                             attributes: [.posixPermissions: 0o600]) else {
+            throw Failure(errorDescription: "Earshot couldn't prepare the note for Apple Notes.")
+        }
+        defer { try? FileManager.default.removeItem(at: body) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script, html(for: call, document: document)]
+        process.arguments = ["-e", script, body.path]
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
