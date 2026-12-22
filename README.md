@@ -42,7 +42,7 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
   </tr>
   <tr>
     <td align="center"><sub>Save to Obsidian or a folder</sub></td>
-    <td align="center"><sub>Pause or stop from the menu bar</sub></td>
+    <td align="center"><sub>Pause or stop anytime</sub></td>
     <td align="center"><sub>Connect Claude</sub></td>
   </tr>
 </table>
