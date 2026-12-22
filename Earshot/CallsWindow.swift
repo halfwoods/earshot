@@ -21,6 +21,7 @@ enum CallsWindow {
                 defer: false
             )
             window.title = "Calls"
+            window.sharingType = AppSettings.windowSharing
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: CallsView(settings: settings, library: library))
             window.center()

@@ -62,6 +62,11 @@ final class AppState: ObservableObject {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshUpcomingMeetings() }
         }
+        // Checked after every event, so new windows, sheets and alerts are
+        // hidden before they're drawn.
+        NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyScreenSharing() }
+        }
         checkNotifications()
         watchSettings()
         cleanupTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -400,6 +405,15 @@ final class AppState: ObservableObject {
             } catch {
                 Task { @MainActor in self.report(error.localizedDescription, title: "Earshot couldn't add the call to Apple Notes") }
             }
+        }
+    }
+
+    /// Keeps transcripts and notes off a shared screen. The menu-bar icon
+    /// stays visible, as part of the menu bar.
+    private func applyScreenSharing() {
+        let sharing: NSWindow.SharingType = settings.hidesFromScreenSharing ? .none : .readOnly
+        for window in NSApp.windows where window.sharingType != sharing && window.className != "NSStatusBarWindow" {
+            window.sharingType = sharing
         }
     }
 

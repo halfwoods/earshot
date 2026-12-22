@@ -15,6 +15,7 @@ final class AppSettings: ObservableObject {
         static let indexesForSpotlight = "indexesForSpotlight"
         static let keepsCallsForDays = "keepsCallsForDays"
         static let consentMessage = "consentMessage"
+        static let hidesFromScreenSharing = "hidesFromScreenSharing"
     }
 
     /// Notes are the same Markdown either way; a vault adds attendee links
@@ -62,6 +63,16 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(copiesToAppleNotes, forKey: Key.copiesToAppleNotes) }
     }
 
+    /// Earshot's windows are left out of screen shares and recordings.
+    @Published var hidesFromScreenSharing: Bool {
+        didSet { UserDefaults.standard.set(hidesFromScreenSharing, forKey: Key.hidesFromScreenSharing) }
+    }
+
+    /// For windows Earshot makes, set before they're first shown.
+    static var windowSharing: NSWindow.SharingType {
+        UserDefaults.standard.object(forKey: Key.hidesFromScreenSharing) as? Bool ?? true ? .none : .readOnly
+    }
+
     @Published var indexesForSpotlight: Bool {
         didSet { UserDefaults.standard.set(indexesForSpotlight, forKey: Key.indexesForSpotlight) }
     }
@@ -102,6 +113,7 @@ final class AppSettings: ObservableObject {
         showsInDock = UserDefaults.standard.bool(forKey: Key.showsInDock)
         copiesToAppleNotes = UserDefaults.standard.bool(forKey: Key.copiesToAppleNotes)
         indexesForSpotlight = UserDefaults.standard.object(forKey: Key.indexesForSpotlight) as? Bool ?? true
+        hidesFromScreenSharing = UserDefaults.standard.object(forKey: Key.hidesFromScreenSharing) as? Bool ?? true
         keepsCallsForDays = UserDefaults.standard.integer(forKey: Key.keepsCallsForDays)
         consentMessage = UserDefaults.standard.string(forKey: Key.consentMessage) ?? Self.defaultConsentMessage
         launchAtLogin = SMAppService.mainApp.status == .enabled

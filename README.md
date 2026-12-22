@@ -208,6 +208,7 @@ tags: [call]
 - During a call, finished lines are kept in `~/Library/Application Support/Earshot/Unfinished` (readable only by you) so a crash doesn't lose the call. The file is deleted once the note is saved.
 - Earshot connects only to GitHub, once a day, to check for updates. It never installs one during a call, and you can turn updates off in **Settings → General**. macOS may download a language from Apple the first time you use it.
 - Earshot reads your calendar only to name notes, list attendees and show your last call with them.
+- Earshot's windows and menu are hidden when you share your screen or record it, so the others on a call don't see the transcript. The menu-bar icon still shows. Turn this off in **Settings → General**. macOS decides what a share includes, so check with a test share before relying on it.
 - Calls are added to Spotlight on your Mac so ⌘Space can find them. Turn that off in **Settings → General**.
 - **Settings → General → Keep calls** can move calls older than 30 days, 90 days or a year to the Trash. It's off by default.
 - If you turn on Apple Notes, each call is copied there too, and syncs wherever your Notes do, such as iCloud.

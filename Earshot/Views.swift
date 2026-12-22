@@ -542,6 +542,13 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Divider()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Hide Earshot when you share your screen", isOn: $settings.hidesFromScreenSharing)
+                        Text("Earshot's windows and menu stay out of screen shares and recordings, so others on the call don't see the transcript. Its menu-bar icon still shows.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Divider()
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Message for others on the call")
                         TextField("Message for others on the call", text: $settings.consentMessage, axis: .vertical)
@@ -598,6 +605,7 @@ enum LiveTranscriptWindow {
             defer: false
         )
         if self.window == nil {
+            window.sharingType = AppSettings.windowSharing
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -850,6 +858,7 @@ enum SetupWindow {
             defer: false
         )
         window.title = "Set up Earshot"
+        window.sharingType = AppSettings.windowSharing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SetupView(settings: state.settings) {
             window.close()
