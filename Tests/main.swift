@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 var failures = 0
 func check(_ ok: Bool, _ label: String) { print(ok ? "PASS" : "FAIL", label); if !ok { failures += 1 } }
@@ -96,6 +97,19 @@ _ = r.update(micOnly(true), now: at(20))
 check(r.update(micOnly(true), now: at(60)) == nil, "the mic coming back restarts the timer")
 r = CallEndRule()
 check(r.update(micOnly(false), now: at(0)) == nil && r.update(micOnly(false), now: at(100)) == nil, "a call that never used the mic doesn't end on a released mic")
+let audioProcesses: [AudioObjectID: (pid: pid_t, bundle: String?)] = [
+    1: (650, nil), 2: (77211, nil), 3: (500, "us.zoom.xos"), 4: (501, "com.spotify.client"), 5: (42, "com.halfwoods.earshot"),
+]
+let observed = collectCallEndProcessObservations(
+    objectIDs: [1, 2, 3, 4, 5, 6],
+    selfPID: 42,
+    prefixes: ["us.zoom.xos"],
+    processPID: { audioProcesses[$0]?.pid },
+    processBundleID: { id, _ in audioProcesses[id]?.bundle },
+    boolProperty: { id, selector in id == 3 ? selector == kAudioProcessPropertyIsRunningInput : false }
+)
+check(observed?.map(\.bundleID) == ["us.zoom.xos"], "system services without an app ID, and processes that just exited, don't spoil the hang-up reading")
+check(observed?.first?.inputActive == true && observed?.first?.outputActive == false, "the call app's mic and speaker state is read")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

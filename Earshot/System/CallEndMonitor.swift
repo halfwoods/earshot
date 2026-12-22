@@ -297,16 +297,14 @@ func collectCallEndProcessObservations(
 ) -> [CallEndProcessObservation]? {
     var observations: [CallEndProcessObservation] = []
     for objectID in objectIDs {
-        guard let pid = processPID(objectID) else {
-            return nil
-        }
-        if pid == selfPID {
-            continue
-        }
-        guard let bundleID = processBundleID(objectID, pid) else {
-            return nil
-        }
-        guard callEndMonitorBundleMatches(bundleID, prefixes: prefixes) else {
+        // System services such as systemstats and historicalaudiod have no
+        // bundle ID, and a process can exit while the list is read. Neither
+        // can be the call app, so skipping them keeps the snapshot usable;
+        // treating them as errors made every snapshot invalid on most Macs.
+        guard let pid = processPID(objectID), pid != selfPID,
+              let bundleID = processBundleID(objectID, pid),
+              callEndMonitorBundleMatches(bundleID, prefixes: prefixes)
+        else {
             continue
         }
         guard let inputActive = boolProperty(
