@@ -385,6 +385,7 @@ struct SettingsView: View {
             Form {
                 NotesSection(settings: settings)
                 Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
+                Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
                 Toggle("Install updates automatically", isOn: $updates)
             }
             .padding(20)

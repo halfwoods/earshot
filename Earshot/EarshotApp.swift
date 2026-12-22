@@ -12,7 +12,32 @@ enum Launcher {
     }
 }
 
+/// Clicking Earshot's Dock icon opens Settings, since it has no main window.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// SwiftUI only hands out its Settings opener inside a view.
+    @MainActor static var openSettings: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows {
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                Self.openSettings?()
+            }
+        }
+        return true
+    }
+}
+
+private struct KeepsSettingsOpener: ViewModifier {
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.onAppear { AppDelegate.openSettings = { openSettings() } }
+    }
+}
+
 struct EarshotApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state: AppState
     @StateObject private var updater: Updater
 
@@ -27,6 +52,7 @@ struct EarshotApp: App {
             MenuContent(state: state, updater: updater)
         } label: {
             MenuBarIcon(light: state.light, isBusy: state.phase != .watching)
+                .modifier(KeepsSettingsOpener())
         }
 
         Settings {

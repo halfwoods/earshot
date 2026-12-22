@@ -56,6 +56,7 @@ final class AppState: ObservableObject {
             }
         }
         checkNotifications()
+        DispatchQueue.main.async { if self.settings.showsInDock { self.settings.applyDockVisibility() } }
         if !settings.hasCompletedSetup {
             DispatchQueue.main.async { SetupWindow.show(state: self) }
         }

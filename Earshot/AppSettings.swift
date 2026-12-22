@@ -10,6 +10,7 @@ final class AppSettings: ObservableObject {
         static let hasCompletedSetup = "hasCompletedSetup"
         static let language = "language"
         static let addsSummaries = "addsSummaries"
+        static let showsInDock = "showsInDock"
     }
 
     /// Notes are the same Markdown either way; a vault adds attendee links
@@ -45,6 +46,13 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(addsSummaries, forKey: Key.addsSummaries) }
     }
 
+    @Published var showsInDock: Bool {
+        didSet {
+            UserDefaults.standard.set(showsInDock, forKey: Key.showsInDock)
+            applyDockVisibility()
+        }
+    }
+
     @Published var launchAtLogin: Bool {
         didSet {
             do {
@@ -64,10 +72,18 @@ final class AppSettings: ObservableObject {
         hasCompletedSetup = UserDefaults.standard.bool(forKey: Key.hasCompletedSetup)
         language = UserDefaults.standard.string(forKey: Key.language) ?? "en-US"
         addsSummaries = UserDefaults.standard.bool(forKey: Key.addsSummaries)
+        showsInDock = UserDefaults.standard.bool(forKey: Key.showsInDock)
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     var usesObsidian: Bool { destination == .obsidian }
+
+    /// LSUIElement keeps Earshot out of the Dock unless this puts it there.
+    /// Leaving the Dock deactivates the app, so the open window is brought back.
+    func applyDockVisibility() {
+        NSApp.setActivationPolicy(showsInDock ? .regular : .accessory)
+        if !showsInDock { NSApp.activate(ignoringOtherApps: true) }
+    }
 
     var callsFolder: URL? {
         guard let folderPath else { return nil }
