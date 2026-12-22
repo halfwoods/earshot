@@ -203,6 +203,11 @@ final class AppState: ObservableObject {
         return transcript.segments.isEmpty ? "" : NoteWriter.conversation(transcript).joined(separator: "\n")
     }
 
+    /// Who "Them" is on a one-to-one call, from the calendar invite.
+    var otherPersonName: String? {
+        NoteWriter.otherPerson(in: session?.calendar)
+    }
+
     func copyTranscriptSoFar() {
         let text = conversationSoFar()
         guard !text.isEmpty else { return }
@@ -228,7 +233,12 @@ final class AppState: ObservableObject {
     }
 
     var isIdle: Bool {
-        phase == .watching && prompts.isEmpty && !SpeechTest.shared.isRunning && !CallDetector.shared.micActive
+        !isTranscribing && prompts.isEmpty && !CallDetector.shared.micActive
+    }
+
+    /// A call or the setup test is using Earshot's capture right now.
+    var isTranscribing: Bool {
+        phase != .watching || SpeechTest.shared.isRunning
     }
 
     /// `callEnded` is true when the call app hung up, so the next mic use

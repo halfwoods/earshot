@@ -145,7 +145,7 @@ func oneToOne(_ name: String?, others: Int = 0) -> CallTranscript {
 let named = NoteWriter.render(oneToOne("Jane Smith"), obsidianLinks: true)
 check(named.contains("**Jane Smith** [00:01]: Hi") && named.contains("**Me** [00:03]: Hello"), "one-to-one call uses the other person's name")
 check(NoteWriter.render(oneToOne("Jane", others: 1), obsidianLinks: true).contains("**Them**"), "group call keeps Them")
-check(NoteWriter.render(oneToOne(nil), obsidianLinks: true).contains("**Them**") && NoteWriter.otherPerson(on: oneToOne("me")) == nil && NoteWriter.otherPerson(on: oneToOne("**Me**\n# x")) == "Me x", "missing, misleading or marked-up names are safe")
+check(NoteWriter.render(oneToOne(nil), obsidianLinks: true).contains("**Them**") && NoteWriter.otherPerson(in: oneToOne("me").calendar) == nil && NoteWriter.otherPerson(in: oneToOne("**Me**\n# x").calendar) == "Me x", "missing, misleading or marked-up names are safe")
 
 // Pauses split a turn and say so
 let paused = CallTranscript(app: "Zoom", calendar: nil, startedAt: at(0), endedAt: at(300), segments: [
@@ -195,6 +195,22 @@ check(m.likelyCallApp(now: at(1)) == nil, "no app without a live mic")
 _ = m.micChanged(true, now: at(1))
 m.dismissed(promptId: "detect:1", now: at(2))
 check(m.likelyCallApp(now: at(3)) == "us.zoom.xos", "a dismissed call can still be started by hand")
+
+// The other person's name on a one-to-one call
+typealias P = CalendarMatcher.Participant
+let organizerAgain = CalendarMatcher.attendees(from: [
+    P(name: nil, email: "rebecca@acme.com", isCurrentUser: false, isPerson: true),
+    P(name: "Rebecca Stone", email: "Rebecca@acme.com", isCurrentUser: false, isPerson: true),
+    P(name: "Aidan", email: "me@acme.com", isCurrentUser: true, isPerson: true),
+])
+check(organizerAgain == [Attendee(name: "Rebecca Stone", email: "rebecca@acme.com")], "an organizer listed twice is one person, with their name")
+let unmarkedMe = CalendarMatcher.attendees(from: [
+    P(name: "Rebecca Stone", email: "rebecca@acme.com", isCurrentUser: false, isPerson: true),
+    P(name: "Aidan", email: "Me@Acme.com", isCurrentUser: false, isPerson: true),
+    P(name: "Room 4", email: "room4@acme.com", isCurrentUser: false, isPerson: false),
+], ownAddresses: ["me@acme.com", "Work"])
+check(NoteWriter.otherPerson(in: CalendarMatch(title: "Sync", attendees: unmarkedMe)) == "Rebecca Stone", "the user's own address isn't another person")
+check(CalendarMatcher.attendees(from: [P(name: "Rebecca Stone", email: nil, isCurrentUser: false, isPerson: true), P(name: "rebecca stone", email: "rebecca@acme.com", isCurrentUser: false, isPerson: true)]).count == 1, "the same name is one person")
 
 // Echoes are caught in languages without spaces
 let japanese = [Segment(speaker: .them, startMs: 0, endMs: 3_000, text: "契約書を金曜日までに送ってください"), Segment(speaker: .me, startMs: 200, endMs: 3_100, text: "契約書を金曜日までに送ってください")]

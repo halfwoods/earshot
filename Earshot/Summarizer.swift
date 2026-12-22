@@ -24,7 +24,7 @@ enum Summarizer {
     static func summarize(_ transcript: CallTranscript, language: String) async -> CallSummary? {
         guard #available(macOS 26.0, *), unavailableReason == nil,
               SystemLanguageModel.default.supportsLocale(Locale(identifier: language)) else { return nil }
-        let them = NoteWriter.otherPerson(on: transcript) ?? Speaker.them.rawValue
+        let them = NoteWriter.otherPerson(in: transcript.calendar) ?? Speaker.them.rawValue
         let lines = transcript.segments.map { "\($0.speaker == .me ? "You" : them): \($0.text)" }
         do {
             var parts: [CallSummary] = []

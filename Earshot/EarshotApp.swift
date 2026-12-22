@@ -44,7 +44,7 @@ struct EarshotApp: App {
     init() {
         let state = AppState()
         _state = StateObject(wrappedValue: state)
-        _updater = StateObject(wrappedValue: Updater { state.isIdle })
+        _updater = StateObject(wrappedValue: Updater(isIdle: { state.isIdle }, isTranscribing: { state.isTranscribing }))
     }
 
     var body: some Scene {
@@ -126,7 +126,7 @@ private struct MenuContent: View {
         if progress.recognizerFailed { return "Apple Speech stopped. Stop and start again to continue." }
         if state.heardNothing { return "Nothing heard yet. Check your microphone and sound output." }
         guard let line = progress.lastLine else { return "Listening…" }
-        return "You: \(progress.myLines) lines, them: \(progress.theirLines). “\(shortened(line))”"
+        return "You: \(progress.myLines) lines, \(state.otherPersonName ?? "them"): \(progress.theirLines). “\(shortened(line))”"
     }
 
     private func label(for call: CallNote) -> String {

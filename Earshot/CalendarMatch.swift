@@ -95,21 +95,53 @@ enum CalendarMatcher {
 
     private static func attendees(of event: EKEvent) -> [Attendee] {
         var people = event.attendees ?? []
-        if let organizer = event.organizer, !people.contains(where: { $0.url == organizer.url }) {
-            people.insert(organizer, at: 0)
+        if let organizer = event.organizer { people.insert(organizer, at: 0) }
+        let participants = people.map { participant in
+            Participant(
+                name: participant.name,
+                email: participant.url.absoluteString.lowercased().hasPrefix("mailto:")
+                    ? String(participant.url.absoluteString.dropFirst("mailto:".count)).removingPercentEncoding
+                    : nil,
+                isCurrentUser: participant.isCurrentUser,
+                isPerson: participant.participantType == .person || participant.participantType == .unknown
+            )
         }
-        var seen = Set<String>()
-        return people.compactMap { participant in
-            guard !participant.isCurrentUser,
-                  participant.participantType == .person || participant.participantType == .unknown else { return nil }
-            let email = participant.url.absoluteString.lowercased().hasPrefix("mailto:")
-                ? String(participant.url.absoluteString.dropFirst("mailto:".count)).removingPercentEncoding
-                : nil
+        // Accounts added in Internet Accounts are usually titled with their
+        // address, which catches the user when the invite doesn't mark them.
+        let own = [event.calendar?.title, event.calendar?.source?.title].compactMap { $0 }
+        return attendees(from: participants, ownAddresses: own)
+    }
+
+    struct Participant {
+        let name: String?
+        let email: String?
+        let isCurrentUser: Bool
+        let isPerson: Bool
+    }
+
+    /// Everyone on the invite but the user, once each. The organizer is often
+    /// listed again as an attendee, with or without a name, so people are
+    /// matched by address first and then by name, keeping whichever name is known.
+    static func attendees(from participants: [Participant], ownAddresses: [String] = []) -> [Attendee] {
+        let own = Set(ownAddresses.map { $0.lowercased() }.filter { $0.contains("@") })
+        var result: [Attendee] = []
+        for participant in participants where participant.isPerson && !participant.isCurrentUser {
+            let email = participant.email?.lowercased()
+            if let email, own.contains(email) { continue }
             var name = participant.name?.trimmingCharacters(in: .whitespacesAndNewlines)
             if name?.isEmpty == true || name?.contains("@") == true { name = nil }
-            let key = (name ?? email ?? "").lowercased()
-            guard !key.isEmpty, seen.insert(key).inserted else { return nil }
-            return Attendee(name: name, email: email)
+            guard name != nil || email != nil else { continue }
+            let same = result.firstIndex { other in
+                (email != nil && other.email?.lowercased() == email)
+                    || (name != nil && other.name?.lowercased() == name?.lowercased())
+            }
+            if let same {
+                let other = result[same]
+                result[same] = Attendee(name: other.name ?? name, email: other.email ?? participant.email)
+            } else {
+                result.append(Attendee(name: name, email: participant.email))
+            }
         }
+        return result
     }
 }

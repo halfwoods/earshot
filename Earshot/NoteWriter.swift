@@ -60,7 +60,7 @@ enum NoteWriter {
     /// by a blank line. Also what the menu shows and copies during a call.
     static func conversation(_ transcript: CallTranscript) -> [String] {
         var lines: [String] = []
-        let them = otherPerson(on: transcript) ?? Speaker.them.rawValue
+        let them = otherPerson(in: transcript.calendar) ?? Speaker.them.rawValue
         func write(_ segments: [Segment]) {
             for turn in turns(segments) {
                 let speaker = turn.speaker == .them ? them : turn.speaker.rawValue
@@ -81,8 +81,8 @@ enum NoteWriter {
 
     /// The name to use instead of Them when the calendar lists exactly one
     /// other person. Asterisks and underscores would break the bold label.
-    static func otherPerson(on transcript: CallTranscript) -> String? {
-        guard let attendees = transcript.calendar?.attendees, attendees.count == 1,
+    static func otherPerson(in calendar: CalendarMatch?) -> String? {
+        guard let attendees = calendar?.attendees, attendees.count == 1,
               let name = personName(attendees[0]) else { return nil }
         let label = singleLine(clean(name, removing: "*_`"))
         return label.isEmpty || label.lowercased() == Speaker.me.rawValue.lowercased() ? nil : label
