@@ -140,6 +140,15 @@ check(CalendarMatcher.joinURL(in: ["https://zoom.us/signin", "https://teams.micr
 check(CalendarMatcher.appLink(for: URL(string: "https://teams.microsoft.com/l/app/abc")!) == nil, "only Teams meeting links open the Teams app")
 check(CalendarMatcher.appLink(for: URL(string: "https://zoom.us/j/12ab")!) == nil, "a Zoom meeting number must be digits")
 check(CalendarMatcher.joinURL(in: ["https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d"]) != nil, "a real Teams meeting link is found")
+for sneaky in ["https://teams.microsoft.com/meet/../l/app/x", "https://teams.microsoft.com/l/meetup-join/%2e%2e/%2e%2e/l/app",
+               "https://zoom.us/j/..", "https://acme.webex.com/meet/../signin", "https://app.slack.com/huddle/T1/../../client/T1",
+               "https://teams.microsoft.com/l/meetup-join/a%2fb/0", "https://acme.webex.com/join/x%5c..%5csignin"] {
+    check(CalendarMatcher.joinURL(in: [sneaky]) == nil, "a link that climbs out of the meeting path isn't joined: \(sneaky)")
+}
+check(CalendarMatcher.joinURL(in: ["https://app.slack.com/huddle/T0123ABC/C0456DEF"]) != nil
+      && CalendarMatcher.joinURL(in: ["https://acme.webex.com/meet/jane.smith"]) != nil
+      && CalendarMatcher.joinURL(in: ["https://acme.webex.com/acme/j.php?MTID=m123"]) != nil,
+      "real Slack huddle and Webex links are found")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

@@ -143,21 +143,32 @@ enum CalendarMatcher {
     }
 
     /// Invites can come from anyone, so only a meeting-shaped link on a call
-    /// provider's own domain is opened, never any other page there.
+    /// provider's own domain is opened, never any other page there. Dot
+    /// segments, encoded slashes and backslashes are refused outright, since
+    /// they let a link that looks like a meeting lead to another page.
     static func isMeetingLink(_ link: URL) -> Bool {
-        guard link.scheme?.lowercased() == "https", let host = link.host?.lowercased() else { return false }
-        func on(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+        guard link.scheme?.lowercased() == "https", let host = link.host?.lowercased(),
+              let raw = URLComponents(url: link, resolvingAgainstBaseURL: false)?.percentEncodedPath.lowercased(),
+              !raw.contains("%2f"), !raw.contains("%5c")
+        else { return false }
         let path = link.path
-        if on("zoom.us") { return path.range(of: #"^/(j|w|my)/[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil }
+        guard !path.contains("\\"),
+              !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == "." || $0 == ".." })
+        else { return false }
+        func matches(_ pattern: String) -> Bool { path.range(of: pattern, options: .regularExpression) != nil }
+        if host == "zoom.us" || host.hasSuffix(".zoom.us") { return matches(#"^/(j|w|my)/[A-Za-z0-9._-]+$"#) }
         if host == "teams.microsoft.com" || host == "teams.live.com" { return teamsMeetingPath(path) }
-        if host == "meet.google.com" { return path.range(of: #"^/[a-z]{3}-[a-z]{4}-[a-z]{3}$"#, options: .regularExpression) != nil }
-        if on("webex.com") { return path.hasPrefix("/meet/") || path.hasPrefix("/join/") || path.hasSuffix("/j.php") }
-        if on("slack.com") { return path.contains("/huddle/") }
+        if host == "meet.google.com" { return matches(#"^/[a-z]{3}-[a-z]{4}-[a-z]{3}$"#) }
+        if host == "webex.com" || host.hasSuffix(".webex.com") {
+            return matches(#"^/(meet|join)/[A-Za-z0-9._-]+$"#) || matches(#"^/[A-Za-z0-9_-]+/j\.php$"#)
+        }
+        if host == "app.slack.com" { return matches(#"^/huddle/[A-Z0-9]+/[A-Z0-9]+$"#) }
         return false
     }
 
     private static func teamsMeetingPath(_ path: String) -> Bool {
-        path.hasPrefix("/l/meetup-join/") || path.hasPrefix("/meet/")
+        path.range(of: #"^/l/meetup-join/[^/]+/[^/]+$"#, options: .regularExpression) != nil
+            || path.range(of: #"^/meet/[A-Za-z0-9]+$"#, options: .regularExpression) != nil
     }
 
     /// Zoom and Teams links open their desktop app straight away with their
