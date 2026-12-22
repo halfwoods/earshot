@@ -194,6 +194,21 @@ final class AppState: ObservableObject {
         if silent != heardNothing { heardNothing = silent }
     }
 
+    /// The call's transcript so far, as the note will show it; empty when
+    /// nothing has been transcribed or no call is running.
+    func conversationSoFar() -> String {
+        guard let session else { return "" }
+        let transcript = session.transcriptSoFar()
+        return transcript.segments.isEmpty ? "" : NoteWriter.conversation(transcript).joined(separator: "\n")
+    }
+
+    func copyTranscriptSoFar() {
+        let text = conversationSoFar()
+        guard !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
     func togglePause() {
         guard let session else { return }
         isPaused.toggle()

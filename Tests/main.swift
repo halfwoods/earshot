@@ -154,6 +154,8 @@ let paused = CallTranscript(app: "Zoom", calendar: nil, startedAt: at(0), endedA
 ], pauses: [Pause(pausedMs: 60_000, resumedMs: 120_000), Pause(pausedMs: 200_000, resumedMs: nil)], endedEarly: nil)
 let pausedText = NoteWriter.render(paused, obsidianLinks: false)
 check(pausedText.hasSuffix("**Me** [00:01]: Before\n\n_Paused from 01:00 to 02:00._\n\n**Me** [02:10]: After\n\n_Paused from 03:20 until the call ended._\n"), "pauses are marked in order")
+let soFar = NoteWriter.conversation(paused).joined(separator: "\n")
+check(soFar.hasPrefix("**Me** [00:01]: Before\n\n_Paused from 01:00 to 02:00._") && pausedText.hasSuffix(soFar), "the transcript during a call reads like the note")
 let pausedJournal = CallJournal(app: "Zoom", calendar: nil, startedAt: at(0), in: unfinished)!
 pausedJournal.append(paused.segments[0]); pausedJournal.append(paused.pauses[0]); pausedJournal.append(paused.segments[1]); pausedJournal.close()
 let recoveredPause = CallJournal.transcript(at: pausedJournal.url)

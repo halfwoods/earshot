@@ -165,6 +165,15 @@ final class CallSession: @unchecked Sendable {
         return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), pauses: pauses, endedEarly: failed ? .speechStopped : nil)
     }
 
+    /// The final lines heard so far, for reading during the call. A pause
+    /// still running is left out: the menu already says the call is paused.
+    func transcriptSoFar() -> CallTranscript {
+        stateLock.lock()
+        let pauses = pauses
+        stateLock.unlock()
+        return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), pauses: pauses, endedEarly: nil)
+    }
+
     /// Call once the note is saved; until then the journal is the only copy
     /// that survives a crash.
     func discardJournal() {

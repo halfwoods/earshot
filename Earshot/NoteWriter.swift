@@ -52,6 +52,14 @@ enum NoteWriter {
         if transcript.segments.isEmpty {
             lines.append("_No speech was transcribed._")
         }
+        lines += conversation(transcript)
+        return lines.joined(separator: "\n")
+    }
+
+    /// The transcript's turns and pauses as Markdown paragraphs, each followed
+    /// by a blank line. Also what the menu shows and copies during a call.
+    static func conversation(_ transcript: CallTranscript) -> [String] {
+        var lines: [String] = []
         let them = otherPerson(on: transcript) ?? Speaker.them.rawValue
         func write(_ segments: [Segment]) {
             for turn in turns(segments) {
@@ -68,7 +76,7 @@ enum NoteWriter {
             lines += ["_Paused from \(timestamp(pause.pausedMs)) \(end)._", ""]
         }
         write(Array(rest))
-        return lines.joined(separator: "\n")
+        return lines
     }
 
     /// The name to use instead of Them when the calendar lists exactly one

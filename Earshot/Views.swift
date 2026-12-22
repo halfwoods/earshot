@@ -406,6 +406,93 @@ struct SettingsView: View {
     }
 }
 
+// MARK: - Transcript during a call
+
+enum LiveTranscriptWindow {
+    private static var window: NSWindow?
+
+    @MainActor
+    static func show(state: AppState, title: String) {
+        let window = window ?? NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        if self.window == nil {
+            window.isReleasedWhenClosed = false
+            window.center()
+            self.window = window
+        }
+        window.title = title
+        window.contentView = NSHostingView(rootView: LiveTranscriptView(state: state))
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+private struct LiveTranscriptView: View {
+    @ObservedObject var state: AppState
+    @State private var paragraphs: [String] = []
+    @State private var copied = false
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private var isRecording: Bool {
+        if case .recording = state.phase { return true }
+        return false
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if paragraphs.isEmpty {
+                            Text(isRecording ? "Nothing transcribed yet. Lines appear here as they're heard." : "No call is being transcribed.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(paragraphs.indices, id: \.self) { index in
+                            Text((try? AttributedString(markdown: paragraphs[index])) ?? AttributedString(paragraphs[index]))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(index)
+                        }
+                    }
+                    .padding(16)
+                }
+                .onChange(of: paragraphs.count) { _, count in
+                    if count > 0 { withAnimation { reader.scrollTo(count - 1, anchor: .bottom) } }
+                }
+            }
+            Divider()
+            HStack {
+                Text(isRecording ? "Updates as the call goes on" : "The call has ended. Its note is in your notes folder.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(copied ? "Copied" : "Copy transcript") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(paragraphs.joined(separator: "\n\n"), forType: .string)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                }
+                .disabled(paragraphs.isEmpty)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 380, minHeight: 300)
+        .onAppear(perform: refresh)
+        .onReceive(tick) { _ in refresh() }
+    }
+
+    /// Keeps the last transcript on screen after the call ends.
+    private func refresh() {
+        guard isRecording else { return }
+        let latest = state.conversationSoFar().components(separatedBy: "\n").filter { !$0.isEmpty }
+        if latest != paragraphs { paragraphs = latest }
+    }
+}
+
 // MARK: - First-run walkthrough
 
 enum SetupWindow {
