@@ -19,12 +19,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows {
-            MainActor.assumeIsolated {
-                NSApp.activate(ignoringOtherApps: true)
-                Self.openSettings?()
-            }
+            MainActor.assumeIsolated { Self.showSettings() }
         }
         return true
+    }
+
+    /// A menu-bar app isn't made active when its Settings window opens, so an
+    /// already open window would stay behind other apps' windows.
+    @MainActor static func showSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings?()
+        DispatchQueue.main.async {
+            let window = NSApp.windows.first { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" }
+            window?.makeKeyAndOrderFront(nil)
+            window?.orderFrontRegardless()
+        }
     }
 }
 
@@ -112,7 +121,7 @@ private struct MenuContent: View {
         if state.settings.folderPath == nil {
             Text("Choose where to save notes in Settings")
         }
-        SettingsLink { Text("Settings…") }
+        Button("Settings…") { AppDelegate.showSettings() }
             .keyboardShortcut(",")
         Button("Set up Earshot…") { SetupWindow.show(state: state) }
         Button("Check for updates…") { updater.check() }

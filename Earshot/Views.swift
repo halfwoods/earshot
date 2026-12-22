@@ -39,11 +39,20 @@ struct NotesSection: View {
                     .foregroundStyle(settings.folderPath == nil ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(settings.folderPath ?? "")
+                if let path = settings.folderPath {
+                    CopyButton(text: path, label: "Copy path", iconOnly: true)
+                }
                 Spacer()
                 Button(settings.usesObsidian && !knownVaults.isEmpty ? "Other folder…" : "Choose folder…") { settings.chooseFolder() }
             }
             if settings.usesObsidian {
-                TextField("Folder for calls", text: $settings.subfolder)
+                HStack {
+                    Text("Folder for calls")
+                    TextField("Folder for calls", text: $settings.subfolder)
+                        .labelsHidden()
+                }
                 Text("Notes go in \(settings.subfolder.isEmpty ? "the top of the vault" : "“\(settings.subfolder)” inside the vault"), created on the first call, with attendees as links. No Obsidian plugin is needed.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -424,13 +433,19 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Form {
-                NotesSection(settings: settings)
-                Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
-                Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
-                Toggle("Install updates automatically", isOn: $updates)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    NotesSection(settings: settings)
+                    Divider()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
+                        Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
+                        Toggle("Install updates automatically", isOn: $updates)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
             }
-            .padding(20)
             .tabItem { Label("General", systemImage: "gearshape") }
 
             ScrollView { CalendarSection().padding(20) }
