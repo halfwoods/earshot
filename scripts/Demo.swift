@@ -6,8 +6,13 @@ import SwiftUI
 // menu-bar icon is the app's own.
 
 /// demo.sh sets a time zone where this is 14:xx. The panel's timer counts
-/// from the real time, so the zone is shifted rather than the clock.
-let demoStart = Date()
+/// from the real time, so the zone is shifted rather than the clock. Its
+/// "since" time drifts by the seconds spent rendering, so rendering starts
+/// early in a minute, where that drift stays in the note's minute.
+let demoStart: Date = {
+    while Calendar.current.component(.second, from: Date()) >= 15 { Thread.sleep(forTimeInterval: 1) }
+    return Date()
+}()
 /// The call was 40 seconds old when Earshot asked about it, as the panel shows.
 let callStart = demoStart.addingTimeInterval(-40)
 

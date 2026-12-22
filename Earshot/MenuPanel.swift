@@ -216,8 +216,9 @@ struct MenuPanel: View {
                           systemImage: copiedConsent ? "checkmark" : "hand.wave")
                         .font(.caption)
                         .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help("Copies a message telling the others you're transcribing. Edit it in Settings.")
             }
