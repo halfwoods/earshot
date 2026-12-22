@@ -79,6 +79,23 @@ check(r.update(snap(false, false), now: at(125)) == nil, "14 s not enough")
 check(r.update(snap(false, false), now: at(126)) == .appWentQuiet, "15 s quiet ends")
 r = CallEndRule(); _ = r.update(snap(true, true), now: at(0))
 check(r.update(snap(false, false, count: 0, running: false), now: at(1)) == .appQuit, "quit ends at once")
+func micOnly(_ input: Bool, spoke: Double? = nil) -> CallEndRule.Snapshot {
+    CallEndRule.Snapshot(inputActive: input, outputActive: true, matchingProcessCount: 1, appRunning: true, valid: true, theyLastSpoke: spoke.map(at))
+}
+r = CallEndRule(); _ = r.update(snap(true, true), now: at(0))
+check(r.update(micOnly(false), now: at(1)) == nil, "a released mic starts a timer even with the speaker on")
+check(r.update(micOnly(false), now: at(30)) == nil, "29 s with the mic released isn't enough")
+check(r.update(micOnly(false), now: at(31)) == .micReleased, "30 s with the mic released ends a call whose app keeps its speaker on")
+r = CallEndRule(); _ = r.update(snap(true, true), now: at(0))
+_ = r.update(micOnly(false), now: at(1))
+check(r.update(micOnly(false, spoke: 20), now: at(40)) == nil, "the other side still talking keeps a call going")
+check(r.update(micOnly(false, spoke: 20), now: at(50)) == .micReleased, "it ends 30 s after they stop")
+r = CallEndRule(); _ = r.update(snap(true, true), now: at(0))
+_ = r.update(micOnly(false), now: at(1))
+_ = r.update(micOnly(true), now: at(20))
+check(r.update(micOnly(true), now: at(60)) == nil, "the mic coming back restarts the timer")
+r = CallEndRule()
+check(r.update(micOnly(false), now: at(0)) == nil && r.update(micOnly(false), now: at(100)) == nil, "a call that never used the mic doesn't end on a released mic")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

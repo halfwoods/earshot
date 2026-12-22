@@ -59,12 +59,35 @@ enum NoteWriter {
     /// The transcript's turns and pauses as Markdown paragraphs, each followed
     /// by a blank line. Also what the menu shows and copies during a call.
     static func conversation(_ transcript: CallTranscript) -> [String] {
-        var lines: [String] = []
+        markdown(conversationItems(transcript))
+    }
+
+    static func markdown(_ items: [ConversationItem]) -> [String] {
+        items.flatMap { item -> [String] in
+            switch item {
+            case .turn(let speaker, _, let startMs, let text):
+                return ["**\(speaker)** [\(timestamp(startMs))]: \(singleLine(text))", ""]
+            case .pause(let pause):
+                let end = pause.resumedMs.map { "to \(timestamp($0))" } ?? "until the call ended"
+                return ["_Paused from \(timestamp(pause.pausedMs)) \(end)._", ""]
+            }
+        }
+    }
+
+    enum ConversationItem: Equatable {
+        case turn(speaker: String, isMe: Bool, startMs: UInt64, text: String)
+        case pause(Pause)
+    }
+
+    /// Turns and pauses in order, with the other person's name when the
+    /// invite has one. The note and the window during a call both use this.
+    static func conversationItems(_ transcript: CallTranscript) -> [ConversationItem] {
+        var items: [ConversationItem] = []
         let them = otherPerson(in: transcript.calendar) ?? Speaker.them.rawValue
         func write(_ segments: [Segment]) {
             for turn in turns(segments) {
-                let speaker = turn.speaker == .them ? them : turn.speaker.rawValue
-                lines += ["**\(speaker)** [\(timestamp(turn.startMs))]: \(singleLine(turn.text))", ""]
+                let isMe = turn.speaker == .me
+                items.append(.turn(speaker: isMe ? Speaker.me.rawValue : them, isMe: isMe, startMs: turn.startMs, text: turn.text))
             }
         }
         var rest = transcript.segments[...]
@@ -72,11 +95,10 @@ enum NoteWriter {
             let before = rest.prefix { $0.startMs < pause.pausedMs }
             write(Array(before))
             rest = rest.dropFirst(before.count)
-            let end = pause.resumedMs.map { "to \(timestamp($0))" } ?? "until the call ended"
-            lines += ["_Paused from \(timestamp(pause.pausedMs)) \(end)._", ""]
+            items.append(.pause(pause))
         }
         write(Array(rest))
-        return lines
+        return items
     }
 
     /// The name to use instead of Them when the calendar lists exactly one
@@ -142,7 +164,7 @@ enum NoteWriter {
         return result
     }
 
-    private static func timestamp(_ ms: UInt64) -> String {
+    static func timestamp(_ ms: UInt64) -> String {
         let seconds = ms / 1000
         let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60)
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)

@@ -81,7 +81,7 @@ private struct MenuContent: View {
         case .recording(let title, let since):
             Text("\(state.isPaused ? "Paused" : "Transcribing"): \(title), since \(since.formatted(date: .omitted, time: .shortened))")
             Text(status)
-            Button("View transcript so far…") { LiveTranscriptWindow.show(state: state, title: title) }
+            Button("View transcript so far…") { LiveTranscriptWindow.show(state: state) }
             Button("Copy transcript so far") { state.copyTranscriptSoFar() }
                 .disabled(state.progress.myLines + state.progress.theirLines == 0)
             Button(state.isPaused ? "Resume" : "Pause") { state.togglePause() }

@@ -455,9 +455,9 @@ enum LiveTranscriptWindow {
     private static var window: NSWindow?
 
     @MainActor
-    static func show(state: AppState, title: String) {
+    static func show(state: AppState) {
         let window = window ?? NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 620),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -467,7 +467,7 @@ enum LiveTranscriptWindow {
             window.center()
             self.window = window
         }
-        window.title = title
+        window.title = "Live transcript"
         window.contentView = NSHostingView(rootView: LiveTranscriptView(state: state))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -476,8 +476,9 @@ enum LiveTranscriptWindow {
 
 private struct LiveTranscriptView: View {
     @ObservedObject var state: AppState
-    @State private var paragraphs: [String] = []
-    @State private var copied = false
+    @State private var transcript = AppState.LiveTranscript()
+    @State private var title = ""
+    @State private var since: Date?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var isRecording: Bool {
@@ -486,53 +487,212 @@ private struct LiveTranscriptView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if paragraphs.isEmpty {
-                            Text(isRecording ? "Nothing transcribed yet. Lines appear here as they're heard." : "No call is being transcribed.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(paragraphs.indices, id: \.self) { index in
-                            Text((try? AttributedString(markdown: paragraphs[index])) ?? AttributedString(paragraphs[index]))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(index)
-                        }
-                    }
-                    .padding(16)
-                }
-                .onChange(of: paragraphs.count) { _, count in
-                    if count > 0 { withAnimation { reader.scrollTo(count - 1, anchor: .bottom) } }
-                }
-            }
-            Divider()
-            HStack {
-                Text(isRecording ? "Updates as the call goes on" : "The call has ended. Its note is in your notes folder.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(copied ? "Copied" : "Copy transcript") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(paragraphs.joined(separator: "\n\n"), forType: .string)
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-                }
-                .disabled(paragraphs.isEmpty)
-            }
-            .padding(12)
-        }
-        .frame(minWidth: 380, minHeight: 300)
+        LiveTranscriptPanel(
+            transcript: transcript,
+            title: title,
+            since: since,
+            isRecording: isRecording,
+            isPaused: state.isPaused,
+            theirName: state.otherPersonName ?? Speaker.them.rawValue,
+            togglePause: state.togglePause
+        )
         .onAppear(perform: refresh)
         .onReceive(tick) { _ in refresh() }
     }
 
     /// Keeps the last transcript on screen after the call ends.
     private func refresh() {
-        guard isRecording else { return }
-        let latest = state.conversationSoFar().components(separatedBy: "\n").filter { !$0.isEmpty }
-        if latest != paragraphs { paragraphs = latest }
+        if case .recording(let current, let start) = state.phase {
+            if title != current { title = current }
+            if since != start { since = start }
+        }
+        guard let latest = state.liveTranscript() else {
+            if transcript.mine != nil || transcript.theirs != nil {
+                transcript.mine = nil
+                transcript.theirs = nil
+            }
+            return
+        }
+        if latest.items != transcript.items || latest.mine != transcript.mine || latest.theirs != transcript.theirs {
+            transcript = latest
+        }
+    }
+}
+
+/// What the window during a call shows, given the call so far.
+private struct LiveTranscriptPanel: View {
+    let transcript: AppState.LiveTranscript
+    let title: String
+    let since: Date?
+    let isRecording: Bool
+    let isPaused: Bool
+    let theirName: String
+    let togglePause: () -> Void
+    @State private var atBottom = true
+    @State private var copied = false
+
+    private var isEmpty: Bool {
+        transcript.items.isEmpty && transcript.mine == nil && transcript.theirs == nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(transcript.items.indices, id: \.self) { index in
+                            row(transcript.items[index])
+                        }
+                        if let theirs = transcript.theirs { speaking(theirName, text: theirs, isMe: false) }
+                        if let mine = transcript.mine { speaking(Speaker.me.rawValue, text: mine, isMe: true) }
+                        Color.clear.frame(height: 1).id("end")
+                            .onAppear { atBottom = true }
+                            .onDisappear { atBottom = false }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                }
+                .overlay { if isEmpty { emptyState } }
+                .overlay(alignment: .bottom) {
+                    if !atBottom && !isEmpty {
+                        Button { withAnimation { reader.scrollTo("end", anchor: .bottom) } } label: {
+                            Label("Jump to latest", systemImage: "arrow.down")
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 12)
+                    }
+                }
+                .onChange(of: transcript.items.count) { _, _ in follow(reader) }
+                .onChange(of: transcript.mine) { _, _ in follow(reader) }
+                .onChange(of: transcript.theirs) { _, _ in follow(reader) }
+            }
+        }
+        .frame(minWidth: 380, minHeight: 320)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 9, height: 9)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.headline).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(statusText)
+                    if isRecording, let since {
+                        Text("·")
+                        Text(since, style: .timer).monospacedDigit()
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isRecording {
+                Button(action: togglePause) {
+                    Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+                }
+            }
+            Button {
+                ClaudeConnection.copy(copyText)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+            } label: {
+                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            .disabled(transcript.items.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var statusColor: Color {
+        guard isRecording else { return .secondary }
+        return isPaused ? .orange : .green
+    }
+
+    private var statusText: String {
+        guard isRecording else { return "Call ended. The note is saved." }
+        return isPaused ? "Paused" : "Transcribing"
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "waveform")
+                .font(.system(size: 28))
+                .foregroundStyle(.tertiary)
+            Text(isRecording ? "Listening…" : "Nothing was transcribed.")
+                .font(.headline)
+            if isRecording {
+                Text("Lines appear here as people speak.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ item: NoteWriter.ConversationItem) -> some View {
+        switch item {
+        case .turn(let speaker, let isMe, let startMs, let text):
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(speaker)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(isMe ? Color.accentColor : Color.teal)
+                    Text(NoteWriter.timestamp(startMs))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
+                Text(text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .pause(let pause):
+            HStack(spacing: 8) {
+                VStack { Divider() }
+                Text(pauseLabel(pause))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                VStack { Divider() }
+            }
+        }
+    }
+
+    /// Words still being recognised, shown fainter until they become a line.
+    private func speaking(_ speaker: String, text: String, isMe: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(speaker)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(isMe ? Color.accentColor : Color.teal)
+            Text(text + "…")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .opacity(0.8)
+    }
+
+    private func pauseLabel(_ pause: Pause) -> String {
+        let start = NoteWriter.timestamp(pause.pausedMs)
+        guard let end = pause.resumedMs else { return "Paused at \(start)" }
+        return "Paused \(start)–\(NoteWriter.timestamp(end))"
+    }
+
+    private var copyText: String {
+        NoteWriter.markdown(transcript.items).joined(separator: "\n")
+    }
+
+    private func follow(_ reader: ScrollViewProxy) {
+        guard atBottom else { return }
+        withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo("end", anchor: .bottom) }
     }
 }
 

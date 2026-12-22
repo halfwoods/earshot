@@ -68,6 +68,9 @@ final class CallSession: @unchecked Sendable {
     private var journal: CallJournal?
     private var pauses: [Pause] = []
     private var pausedAtMs: UInt64?
+    private var theyLastSpokeAt: Date?
+    /// Words each recognizer is still working on, before they become a line.
+    private var partialsNow: [Speaker: String] = [:]
 
     /// Capture callbacks are C function pointers without a context argument,
     /// so they reach the running session through this reference.
@@ -165,6 +168,28 @@ final class CallSession: @unchecked Sendable {
         return CallTranscript(app: app, calendar: calendar, startedAt: startedAt, endedAt: Date(), segments: buffer.snapshot(), pauses: pauses, endedEarly: failed ? .speechStopped : nil)
     }
 
+    /// When the other side last said anything, counting words still being
+    /// recognised. Safe to read from any thread.
+    var theyLastSpoke: Date? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return theyLastSpokeAt
+    }
+
+    var partials: [Speaker: String] {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return partialsNow
+    }
+
+    private func heard(_ speaker: Speaker, _ text: String) {
+        guard !text.isEmpty else { return }
+        stateLock.lock()
+        partialsNow[speaker] = text
+        if speaker == .them { theyLastSpokeAt = Date() }
+        stateLock.unlock()
+    }
+
     /// The final lines heard so far, for reading during the call. A pause
     /// still running is left out: the menu already says the call is paused.
     func transcriptSoFar() -> CallTranscript {
@@ -229,6 +254,7 @@ final class CallSession: @unchecked Sendable {
         let offset = channelOffsetMs[channelId] ?? 0
         let journal = journal
         if speaker == .me { progressNow.myLines += 1 } else { progressNow.theirLines += 1 }
+        partialsNow[speaker] = nil
         progressNow.lastLine = text.trimmingCharacters(in: .whitespacesAndNewlines)
         stateLock.unlock()
         let segment = Segment(speaker: speaker, startMs: startMs + offset, endMs: endMs + offset, text: text)
@@ -267,7 +293,10 @@ final class CallSession: @unchecked Sendable {
         guard let context else { return }
         let session = Unmanaged<CallSession>.fromOpaque(context).takeUnretainedValue()
         let (text, channel) = (String(cString: text), String(cString: channel))
-        session.onHeard?(channel == "rep" ? .me : .them, text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let speaker: Speaker = channel == "rep" ? .me : .them
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.heard(speaker, trimmed)
+        session.onHeard?(speaker, trimmed)
         guard isFinal == 1 else { return }
         session.receive(text: text, startMs: startMs, endMs: endMs, channel: channel)
     }

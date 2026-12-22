@@ -135,8 +135,8 @@ The MCP tools are `list_calls` (filter by date or attendee), `get_call`, `search
 | 🟠 Orange | Paused. The note marks the gap. |
 | 🔴 Red | Nothing heard for the first minute, or Apple's speech recognition stopped. |
 
-- **View transcript so far…** in the menu opens a window that fills in as the call goes on, and **Copy transcript so far** puts it on the clipboard, ready to paste into Claude or a message.
-- Earshot stops by itself when the call app hangs up, then shows **Call saved** with buttons to view the summary, the transcript, or the file in Finder. **Stop and save** in the menu works at any time.
+- **View transcript so far…** in the menu opens a window that shows each person's lines as they're heard, with Pause and Copy buttons. **Copy transcript so far** puts it on the clipboard, ready to paste into Claude or a message.
+- Earshot stops by itself when the call app hangs up (or quits, or lets go of the microphone and the other side goes quiet), then shows **Call saved** with buttons to view the summary, the transcript, or the file in Finder. **Stop and save** in the menu works at any time.
 - Didn't get asked? Choose **Transcribe now** in the menu. If Earshot's notifications are off, the menu says so.
 - **Not now** skips that call. Earshot waits a minute before asking about the same app again (five for a browser). WhatsApp, Signal, Discord, Telegram, FaceTime and Phone only count while they're the app in front, since they also record voice messages.
 - The menu lists your five most recent calls.

@@ -181,7 +181,7 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.updateProgress() }
         }
         guard let app else { return }
-        let watcher = CallEndWatcher { [weak self] _ in self?.stop(callEnded: true) }
+        let watcher = CallEndWatcher(theyLastSpoke: { [session] in session.theyLastSpoke }) { [weak self] _ in self?.stop(callEnded: true) }
         if watcher.start(app: app) {
             callEndWatcher = watcher
         }
@@ -201,6 +201,20 @@ final class AppState: ObservableObject {
         guard let session else { return "" }
         let transcript = session.transcriptSoFar()
         return transcript.segments.isEmpty ? "" : NoteWriter.conversation(transcript).joined(separator: "\n")
+    }
+
+    struct LiveTranscript {
+        var items: [NoteWriter.ConversationItem] = []
+        /// What each side is saying right now, before it becomes a line.
+        var mine: String?
+        var theirs: String?
+    }
+
+    /// The call so far, for the window shown during it.
+    func liveTranscript() -> LiveTranscript? {
+        guard let session else { return nil }
+        let partials = session.partials
+        return LiveTranscript(items: NoteWriter.conversationItems(session.transcriptSoFar()), mine: partials[.me], theirs: partials[.them])
     }
 
     /// Who "Them" is on a one-to-one call, from the calendar invite.
