@@ -30,6 +30,7 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
 
 - **Works with** Zoom, Teams, Webex, Slack, FaceTime, Phone, WhatsApp, Signal, Discord, Telegram, Google Meet and other browser calls, and dialers like Aircall, Dialpad and RingCentral.
 - **Private.** No audio is saved, and there's no account, server or analytics.
+- **Join from the menu.** Your next three meetings are in the menu bar. Click one to open it in Zoom, Teams, Google Meet, Webex or Slack and start transcribing.
 - **Fits your notes.** In Obsidian, attendees become `[[links]]`, so each person's page lists your calls with them.
 - **Read it live.** Open or copy the transcript so far from the menu bar, mid-call.
 - **Doesn't lose calls.** Pause anything you want off the record. If Earshot or your Mac crashes mid-call, the transcript is recovered.
@@ -37,13 +38,19 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/notes-dark.png"><img src=".github/assets/notes-light.png" alt="Choosing where to save notes: an Obsidian vault or a folder"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/menu-dark.png"><img src=".github/assets/menu-light.png" alt="Earshot's menu-bar panel during a call: a live timer, who has spoken, the latest line, buttons to pause, view or copy the transcript, Stop and save, and recent calls"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/upcoming-dark.png"><img src=".github/assets/upcoming-light.png" alt="Earshot's menu-bar panel between calls: a Transcribe now button, the next three meetings from the calendar with their times and call apps, and recent calls"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/menu-dark.png"><img src=".github/assets/menu-light.png" alt="Earshot's menu-bar panel during a call: a live timer, who has spoken, the latest line, buttons to pause, view or copy the transcript, Stop and save, and recent calls"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Join and transcribe in one click</sub></td>
+    <td align="center"><sub>Pause or stop anytime</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/notes-dark.png"><img src=".github/assets/notes-light.png" alt="Choosing where to save notes: an Obsidian vault or a folder"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
   </tr>
   <tr>
     <td align="center"><sub>Save to Obsidian or a folder</sub></td>
-    <td align="center"><sub>Pause or stop anytime</sub></td>
     <td align="center"><sub>Connect Claude</sub></td>
   </tr>
 </table>

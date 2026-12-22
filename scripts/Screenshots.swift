@@ -87,17 +87,16 @@ func framed(_ window: NSBitmapImageRep, dark: Bool) -> NSBitmapImageRep {
     return canvas
 }
 
-/// The menu-bar panel during a call, under a copy of the menu bar.
+/// The menu-bar panel, under a copy of the menu bar.
 struct CallMenu: View {
     let dark: Bool
+    let model: MenuPanelModel
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            LinearGradient(colors: dark ? [Color(red: 0.16, green: 0.2, blue: 0.3), Color(red: 0.28, green: 0.24, blue: 0.36)]
-                                        : [Color(red: 0.62, green: 0.74, blue: 0.9), Color(red: 0.82, green: 0.76, blue: 0.9)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        // Sized to the panel, so the desktop doesn't leave empty space below it.
+        VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 16) {
-                MenuBarIcon(light: .transcribing, isBusy: true)
+                MenuBarIcon(light: model.light, isBusy: model.light == .transcribing)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.primary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                 Image(systemName: "wifi")
@@ -109,20 +108,23 @@ struct CallMenu: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, maxHeight: 26, alignment: .trailing)
             .background(.ultraThinMaterial)
-            MenuPanel(model: Self.sample, actions: MenuPanelActions())
+            MenuPanel(model: model, actions: MenuPanelActions())
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.primary.opacity(0.12)))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
-                .padding(.top, 32).padding(.trailing, 92)
+                .padding(.trailing, 92).padding(.bottom, 44)
         }
-        .frame(width: 600, height: 600)
+        .frame(width: 600)
+        .background(LinearGradient(colors: dark ? [Color(red: 0.16, green: 0.2, blue: 0.3), Color(red: 0.28, green: 0.24, blue: 0.36)]
+                                               : [Color(red: 0.62, green: 0.74, blue: 0.9), Color(red: 0.82, green: 0.76, blue: 0.9)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
-    private static func call(_ title: String, _ date: String, _ start: String, _ duration: String) -> CallNote {
+    static func call(_ title: String, _ date: String, _ start: String, _ duration: String) -> CallNote {
         CallNote(url: URL(fileURLWithPath: "/\(title).md"), relativePath: "", title: title, date: date, start: start, duration: duration, app: "Zoom", attendees: [])
     }
 
-    private static let sample = MenuPanelModel(
+    static let duringCall = MenuPanelModel(
         call: .recording(title: "Acme renewal", since: Date().addingTimeInterval(-12 * 60 - 7), paused: false),
         light: .transcribing,
         myLines: 12,
@@ -135,14 +137,37 @@ struct CallMenu: View {
             call("Onboarding: Northwind", "2026-12-16", "13:30", "51 min"),
         ]
     )
+
+    private static func meeting(_ title: String, in minutes: Double, for length: Double, on platform: String?, _ color: NSColor) -> UpcomingMeeting {
+        let start = Date().addingTimeInterval(minutes * 60)
+        return UpcomingMeeting(id: title, title: title, start: start, end: start.addingTimeInterval(length * 60), platformName: platform,
+                               callApps: [], joinURL: platform == nil ? nil : URL(string: "https://zoom.us/j/1"),
+                               calendarColor: color.cgColor, match: CalendarMatch(title: title, attendees: []), isCall: true)
+    }
+
+    static let betweenCalls = MenuPanelModel(
+        call: .idle,
+        light: .off,
+        upcomingMeetings: [
+            meeting("Acme renewal", in: -2, for: 30, on: "Zoom", .systemBlue),
+            meeting("Northwind onboarding", in: 40, for: 45, on: "Google Meet", .systemPurple),
+            meeting("Pricing with Sam", in: 180, for: 30, on: "Teams", .systemOrange),
+        ],
+        recentCalls: [
+            call("Weekly check-in", "2026-12-18", "10:00", "24 min"),
+            call("Onboarding: Northwind", "2026-12-16", "13:30", "51 min"),
+        ]
+    )
 }
 
 @MainActor
-func renderMenu(appearance: NSAppearance.Name, to url: URL) throws {
+func renderMenu(_ model: MenuPanelModel, appearance: NSAppearance.Name, to url: URL) throws {
     NSApp.appearance = NSAppearance(named: appearance)
     let dark = appearance == .darkAqua
-    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
-    window.contentView = NSHostingView(rootView: CallMenu(dark: dark).environment(\.colorScheme, dark ? .dark : .light))
+    let host = NSHostingView(rootView: CallMenu(dark: dark, model: model).environment(\.colorScheme, dark ? .dark : .light))
+    host.frame.size = host.fittingSize
+    let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: -10_000), size: host.frame.size), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = host
     window.orderFrontRegardless()
     RunLoop.main.run(until: Date().addingTimeInterval(1))
     let view = window.contentView!
@@ -176,7 +201,8 @@ MainActor.assumeIsolated {
         }
     }
     for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-        try! renderMenu(appearance: appearance, to: output.appendingPathComponent("menu-\(suffix).png"))
+        try! renderMenu(CallMenu.duringCall, appearance: appearance, to: output.appendingPathComponent("menu-\(suffix).png"))
+        try! renderMenu(CallMenu.betweenCalls, appearance: appearance, to: output.appendingPathComponent("upcoming-\(suffix).png"))
     }
 }
 UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)

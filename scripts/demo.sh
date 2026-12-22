@@ -13,7 +13,10 @@ done
 cp scripts/Demo.swift "$work/main.swift"
 swiftc -swift-version 5 -suppress-warnings -o "$work/demo" "$work/main.swift" "${sources[@]}"
 mkdir "$work/frames"
-"$work/demo" "$work/frames"
+# A time zone where it's now 14:xx, and a 24-hour clock, which keeps the menu
+# bar the width the pointer is aimed at. Etc/GMT signs are reversed.
+zone="$(python3 -c 'import time; o = (14 - time.gmtime().tm_hour + 12) % 24 - 12; print("Etc/GMT" + ("" if o == 0 else ("-%d" if o > 0 else "+%d") % abs(o)))')"
+TZ="$zone" "$work/demo" "$work/frames" -AppleLocale en_GB
 
 ffmpeg -loglevel error -y -framerate 24 -i "$work/frames/%04d.png" \
   -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p -movflags +faststart .github/assets/demo.mp4

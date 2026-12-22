@@ -5,6 +5,18 @@ import SwiftUI
 // asks, transcribes, and saves the note. The call and names are made up. The
 // menu-bar icon is the app's own.
 
+/// demo.sh sets a time zone where this is 14:xx. The panel's timer counts
+/// from the real time, so the zone is shifted rather than the clock.
+let demoStart = Date()
+/// The call was 40 seconds old when Earshot asked about it, as the panel shows.
+let callStart = demoStart.addingTimeInterval(-40)
+
+func clock(_ date: Date, _ format: String = "HH:mm") -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = format
+    return formatter.string(from: date)
+}
+
 let framesPerSecond = 24.0
 let duration = 13.0
 let size = CGSize(width: 960, height: 540)
@@ -40,10 +52,10 @@ struct Demo: View {
                 .offset(x: 190, y: 84)
             menuBar
             menu.opacity(between(t, menuOpens, menuCloses))
-                .offset(x: 598, y: 34)
+                .offset(x: 573, y: 36)
             notification(title: "Zoom call detected", text: "Transcribe it into your notes?", button: "Transcribe")
                 .offset(x: slide(asks, transcribes + 0.1), y: 44)
-            notification(title: "Call saved", text: "2026-12-19 1430 Acme renewal", button: nil)
+            notification(title: "Call saved", text: "2026-12-19 \(clock(callStart, "HHmm")) Acme renewal", button: nil)
                 .offset(x: slide(saved, opens + 0.1), y: 44)
             pointer
         }
@@ -61,7 +73,7 @@ struct Demo: View {
             MenuBarIcon(light: light, isBusy: false)
             Image(systemName: "wifi")
             Image(systemName: "battery.100")
-            Text(t < hangsUp ? "Fri 19 Dec  14:30" : "Fri 19 Dec  15:02")
+            Text("Fri 19 Dec  \(clock(demoStart.addingTimeInterval(t < hangsUp ? t : t + 32 * 60)))")
         }
         .font(.system(size: 14))
         .foregroundStyle(.white)
@@ -130,32 +142,25 @@ struct Demo: View {
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
     }
 
+    /// The real menu-bar panel, a moment into the call.
     private var menu: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Group {
-                Text("Transcribing: Acme renewal, since 14:30")
-                Text("You: 3 lines, them: 4. “Two years could work.”")
-            }
-            .foregroundStyle(.white.opacity(0.55))
-            Text("Pause")
-            Text("Stop and save")
-            Divider().overlay(.white.opacity(0.2))
-            Text("Recent calls").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-            Text("Weekly check-in — 2026-12-18 10:00")
-            Text("Pricing with Sam — 2026-12-17 16:15")
-        }
-        .font(.system(size: 13))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(width: 344, alignment: .leading)
-        .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 10))
-        .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
+        let model = MenuPanelModel(
+            call: .recording(title: "Acme renewal", since: Date().addingTimeInterval(-(t - transcribes) - 40), paused: false),
+            light: .transcribing,
+            myLines: 3,
+            theirLines: 4,
+            theirName: "Jane Smith",
+            lastLine: "Two years could work, if finance approves it."
+        )
+        return MenuPanel(model: model, actions: MenuPanelActions())
+            .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.12)))
+            .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
     }
 
     private var note: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("Acme renewal — 2026-12-19 14:30").font(.system(size: 22, weight: .bold))
+            Text("Acme renewal — 2026-12-19 \(clock(callStart))").font(.system(size: 22, weight: .bold))
             Text("Attendees: \(Text("Jane Smith").foregroundColor(Color(red: 0.65, green: 0.60, blue: 0.98)))")
                 .foregroundStyle(.white.opacity(0.7))
             Divider().overlay(.white.opacity(0.2))
@@ -200,6 +205,7 @@ struct Demo: View {
     }
 }
 
+_ = demoStart
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 _ = NSApplication.shared
 MainActor.assumeIsolated {
