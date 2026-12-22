@@ -135,6 +135,11 @@ check(CalendarMatcher.appLink(for: URL(string: "https://us02web.zoom.us/j/881234
 check(CalendarMatcher.appLink(for: URL(string: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0")!)?.scheme == "msteams",
       "a Teams link opens the Teams app")
 check(CalendarMatcher.appLink(for: URL(string: "https://meet.google.com/abc-defg-hij")!) == nil, "a Meet link stays in the browser")
+check(CalendarMatcher.joinURL(in: ["https://zoom.us/signin", "https://teams.microsoft.com/l/app/abc?install=1", "https://meet.google.com/landing"]) == nil,
+      "other pages on a call provider's domain aren't joined")
+check(CalendarMatcher.appLink(for: URL(string: "https://teams.microsoft.com/l/app/abc")!) == nil, "only Teams meeting links open the Teams app")
+check(CalendarMatcher.appLink(for: URL(string: "https://zoom.us/j/12ab")!) == nil, "a Zoom meeting number must be digits")
+check(CalendarMatcher.joinURL(in: ["https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d"]) != nil, "a real Teams meeting link is found")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

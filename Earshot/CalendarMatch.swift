@@ -132,31 +132,42 @@ enum CalendarMatcher {
         return UpcomingMeeting.select(meetings, now: now, limit: limit)
     }
 
-    private static let callHosts = ["zoom.us", "teams.microsoft.com", "teams.live.com", "meet.google.com", "webex.com", "slack.com"]
-
     /// The first call link in an invite's URL, location or notes.
     static func joinURL(in fields: [String?]) -> URL? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         for field in fields.compactMap({ $0 }) {
             let links = detector.matches(in: field, range: NSRange(field.startIndex..., in: field)).compactMap(\.url)
-            if let link = links.first(where: { link in
-                guard let host = link.host?.lowercased(), link.scheme?.lowercased() == "https" else { return false }
-                return callHosts.contains { host == $0 || host.hasSuffix("." + $0) }
-                    && (!host.hasSuffix("slack.com") || link.path.contains("huddle"))
-            }) {
-                return link
-            }
+            if let link = links.first(where: isMeetingLink) { return link }
         }
         return nil
+    }
+
+    /// Invites can come from anyone, so only a meeting-shaped link on a call
+    /// provider's own domain is opened, never any other page there.
+    static func isMeetingLink(_ link: URL) -> Bool {
+        guard link.scheme?.lowercased() == "https", let host = link.host?.lowercased() else { return false }
+        func on(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+        let path = link.path
+        if on("zoom.us") { return path.range(of: #"^/(j|w|my)/[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil }
+        if host == "teams.microsoft.com" || host == "teams.live.com" { return teamsMeetingPath(path) }
+        if host == "meet.google.com" { return path.range(of: #"^/[a-z]{3}-[a-z]{4}-[a-z]{3}$"#, options: .regularExpression) != nil }
+        if on("webex.com") { return path.hasPrefix("/meet/") || path.hasPrefix("/join/") || path.hasSuffix("/j.php") }
+        if on("slack.com") { return path.contains("/huddle/") }
+        return false
+    }
+
+    private static func teamsMeetingPath(_ path: String) -> Bool {
+        path.hasPrefix("/l/meetup-join/") || path.hasPrefix("/meet/")
     }
 
     /// Zoom and Teams links open their desktop app straight away with their
     /// own schemes, skipping the browser page that asks to open the app.
     static func appLink(for link: URL) -> URL? {
-        guard let host = link.host?.lowercased() else { return nil }
+        guard isMeetingLink(link), let host = link.host?.lowercased() else { return nil }
         if host == "zoom.us" || host.hasSuffix(".zoom.us") {
             let parts = link.pathComponents
-            guard let index = parts.firstIndex(of: "j"), index + 1 < parts.count else { return nil }
+            guard parts.count == 3, parts[1] == "j", parts[2].allSatisfy(\.isASCIIDigit) else { return nil }
+            let index = 1
             var components = URLComponents(string: "zoommtg://zoom.us/join")!
             var query = [URLQueryItem(name: "action", value: "join"), URLQueryItem(name: "confno", value: parts[index + 1])]
             if let password = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "pwd" })?.value {
@@ -165,7 +176,7 @@ enum CalendarMatcher {
             components.queryItems = query
             return components.url
         }
-        if host == "teams.microsoft.com" || host == "teams.live.com" {
+        if host == "teams.microsoft.com" || host == "teams.live.com", teamsMeetingPath(link.path) {
             var components = URLComponents(url: link, resolvingAgainstBaseURL: false)
             components?.scheme = "msteams"
             return components?.url
@@ -285,4 +296,8 @@ enum CalendarMatcher {
         }
         return result
     }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
 }
