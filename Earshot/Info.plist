@@ -24,6 +24,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Earshot adds each saved call to Apple Notes when you turn that on.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Earshot transcribes the other side of a call when you choose Transcribe.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

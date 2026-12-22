@@ -6,7 +6,7 @@
 
 **Your calls, transcribed on your Mac and saved as notes.**
 
-Earshot notices when a call starts, transcribes both sides on your Mac,<br>and saves a Markdown note in Obsidian or any folder when you hang up.
+Earshot notices when a call starts, transcribes both sides on your Mac,<br>and saves a Markdown note in Obsidian, Apple Notes or any folder when you hang up.
 
 <a href="https://github.com/halfwoods/earshot/releases/latest/download/Earshot.dmg"><img src="https://img.shields.io/github/v/release/halfwoods/earshot?style=for-the-badge&logo=apple&logoColor=white&label=Download%20for%20Mac&color=1f6feb" alt="Download for Mac" width="410"></a>
 
@@ -30,11 +30,14 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
 
 - **Works with** Zoom, Teams, Webex, Slack, FaceTime, Phone, WhatsApp, Signal, Discord, Telegram, Google Meet and other browser calls, and dialers like Aircall, Dialpad and RingCentral.
 - **Private.** No audio is saved, and there's no account, server or analytics.
-- **Join from the menu.** Your next three meetings are in the menu bar. Click one to open it in Zoom, Teams, Google Meet, Webex or Slack and start transcribing.
-- **Fits your notes.** In Obsidian, attendees become `[[links]]`, so each person's page lists your calls with them.
+- **Join from the menu.** Your next three meetings are in the menu bar, each with when you last spoke to those people. Click one to open it in Zoom, Teams, Google Meet, Webex or Slack and start transcribing.
+- **Every call in one place.** **Show all** opens your calls with search, the summary at the top of each, and buttons to copy it, draft a follow-up email or ask Claude about it. ⌘Space finds them too.
+- **Fits your notes.** In Obsidian, attendees become `[[links]]`, so each person's page lists your calls with them. New to Obsidian? Earshot can make a vault for you. Calls can also go to Apple Notes.
 - **Read it live.** Open or copy the transcript so far from the menu bar, mid-call.
 - **Doesn't lose calls.** Pause anything you want off the record. If Earshot or your Mac crashes mid-call, the transcript is recovered.
-- **Works with Claude.** Ask Claude about your calls, or have it write meeting notes for you.
+- **Works with AI apps.** Ask Claude, Codex, Cursor or any MCP app about your calls, or have Claude write meeting notes for you.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/calls-dark.png"><img src=".github/assets/calls-light.png" alt="Earshot's calls window: calls listed by date with a search box, and the chosen call with its summary, action items and transcript, plus buttons to copy it, write a follow-up email, ask Claude or open it in Obsidian"></picture>
 
 <table>
   <tr>
@@ -47,11 +50,11 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
   </tr>
   <tr>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/notes-dark.png"><img src=".github/assets/notes-light.png" alt="Choosing where to save notes: an Obsidian vault or a folder"></picture></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude and other AI apps"></picture></td>
   </tr>
   <tr>
     <td align="center"><sub>Save to Obsidian or a folder</sub></td>
-    <td align="center"><sub>Connect Claude</sub></td>
+    <td align="center"><sub>Connect Claude or another AI app</sub></td>
   </tr>
 </table>
 
@@ -83,15 +86,20 @@ Skip the `brew trust` step on Homebrew 6 or older.
 
 </details>
 
-## Ask Claude about your calls
+## Ask AI apps about your calls
 
-Earshot includes a read-only [MCP](https://modelcontextprotocol.io) server, so Claude can search and read your calls. It can't change, delete or send anything.
+Earshot includes a read-only [MCP](https://modelcontextprotocol.io) server, so Claude and other AI apps can search and read your calls. They can't change, delete or send anything.
 
-- **Claude Desktop:** in Earshot, open **Settings → Claude** and add Earshot to Claude Desktop with one click, then restart Claude Desktop.
+- **Claude Desktop:** in Earshot, open **Settings → AI apps** and add Earshot to Claude Desktop with one click, then restart Claude Desktop.
 - **Claude Code:** run
   ```bash
   claude mcp add --scope user earshot -- "/Applications/Earshot.app/Contents/MacOS/Earshot" --mcp
   ```
+- **Codex:** run
+  ```bash
+  codex mcp add earshot -- "/Applications/Earshot.app/Contents/MacOS/Earshot" --mcp
+  ```
+- **Cursor, LM Studio, Windsurf, Zed and other MCP apps:** **Settings → AI apps → Other AI apps** has an **Add to Cursor** button and the settings to paste into any other app.
 
 Then ask in your own words:
 
@@ -105,7 +113,7 @@ Then ask in your own words:
 
 <br>
 
-In the Claude desktop app, start a Claude Code session in your notes folder, paste one of these prompts, and ask Claude to make it a scheduled task. **Settings → Claude** in Earshot has copy buttons with the right paths for your setup; the versions below assume a vault with calls in `Calls`. Scheduled tasks run while your Mac is awake and Claude is open.
+In the Claude desktop app, start a Claude Code session in your notes folder, paste one of these prompts, and ask Claude to make it a scheduled task. **Settings → AI apps** in Earshot has copy buttons with the right paths for your setup; the versions below assume a vault with calls in `Calls`. Scheduled tasks run while your Mac is awake and Claude is open.
 
 **Meeting notes, every weekday evening:**
 
@@ -120,11 +128,13 @@ The MCP tools are `list_calls` (filter by date or attendee), `get_call`, `search
 </details>
 
 <details>
-<summary>No Claude? Turn on short summaries</summary>
+<summary>No AI app? Turn on short summaries</summary>
 
 <br>
 
-**Settings → Claude → Add a short summary to each note** has Apple Intelligence write a few sentences and any action items above the transcript, on your Mac. It needs macOS 26 with Apple Intelligence turned on, and it's simpler than what Claude writes, so check it against the transcript.
+**Settings → AI apps → Add a short summary to each note** has Apple Intelligence write a few sentences and any action items above the transcript, on your Mac. It needs macOS 26 with Apple Intelligence turned on, and it's simpler than what Claude writes, so check it against the transcript.
+
+Apple Intelligence can also draft a follow-up email from any call: choose **Follow-up email** in the calls window. The draft is copied, ready to paste.
 
 </details>
 
@@ -147,7 +157,8 @@ The MCP tools are `list_calls` (filter by date or attendee), `get_call`, `search
 - Didn't get asked? Choose **Transcribe now** in the menu. If Earshot's notifications are off, the menu says so.
 - **Not now** skips that call. Earshot waits a minute before asking about the same app again (five for a browser). WhatsApp, Signal, Discord, Telegram, FaceTime and Phone only count while they're the app in front, since they also record voice messages.
 - The menu lists your next three meetings from the calendar. Click one to join it in Zoom, Teams, Google Meet, Webex or Slack and start transcribing, with that invite's title and attendees in the note. Meetings without a call link just start transcribing.
-- The menu lists your recent calls, and **Show all** opens the notes folder.
+- **Copy “I'm transcribing” message** under **Stop and save** copies a short note you can paste into the call's chat to let the others know. Change its wording in **Settings → General**.
+- The menu lists your recent calls, and **Show all** opens the calls window. Under each upcoming meeting is your last call with the same people; hover over it for that call's summary.
 - Want Earshot in the Dock too? Turn on **Settings → General → Show Earshot in the Dock**. Clicking its Dock icon opens Settings.
 
 </details>
@@ -196,8 +207,11 @@ tags: [call]
 - Audio is held in memory for a few seconds while it's transcribed, then discarded. It is never written to disk.
 - During a call, finished lines are kept in `~/Library/Application Support/Earshot/Unfinished` (readable only by you) so a crash doesn't lose the call. The file is deleted once the note is saved.
 - Earshot connects only to GitHub, once a day, to check for updates. It never installs one during a call, and you can turn updates off in **Settings → General**. macOS may download a language from Apple the first time you use it.
-- Earshot reads your calendar only to name notes and list attendees.
-- Some places require everyone on a call to agree to it being transcribed. Earshot only transcribes after you choose **Transcribe**; telling the others is up to you.
+- Earshot reads your calendar only to name notes, list attendees and show your last call with them.
+- Calls are added to Spotlight on your Mac so ⌘Space can find them. Turn that off in **Settings → General**.
+- **Settings → General → Keep calls** can move calls older than 30 days, 90 days or a year to the Trash. It's off by default.
+- If you turn on Apple Notes, each call is copied there too, and syncs wherever your Notes do, such as iCloud.
+- Some places require everyone on a call to agree to it being transcribed. Earshot only transcribes after you choose **Transcribe**; telling the others is up to you, and the menu's **Copy “I'm transcribing” message** helps.
 
 </details>
 
@@ -238,6 +252,6 @@ open build/Build/Products/Debug/Earshot.app
 
 Run the rule tests (call detection, hang-up detection, note format) with `./scripts/test.sh`.
 
-`Earshot/System/` holds the low-level parts: Core Audio capture, Apple Speech, mic and app monitoring, hang-up detection and notifications. The rest of `Earshot/` holds the call-detection rules, Calendar matching, the note writer, setup and the MCP server.
+`Earshot/System/` holds the low-level parts: Core Audio capture, Apple Speech, mic and app monitoring, hang-up detection and notifications. The rest of `Earshot/` holds the call-detection rules, Calendar matching, the note writer, the calls window, setup and the MCP server.
 
 </details>

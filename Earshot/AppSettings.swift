@@ -11,6 +11,10 @@ final class AppSettings: ObservableObject {
         static let language = "language"
         static let addsSummaries = "addsSummaries"
         static let showsInDock = "showsInDock"
+        static let copiesToAppleNotes = "copiesToAppleNotes"
+        static let indexesForSpotlight = "indexesForSpotlight"
+        static let keepsCallsForDays = "keepsCallsForDays"
+        static let consentMessage = "consentMessage"
     }
 
     /// Notes are the same Markdown either way; a vault adds attendee links
@@ -53,6 +57,29 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Each saved call is also added to Apple Notes, in an Earshot folder.
+    @Published var copiesToAppleNotes: Bool {
+        didSet { UserDefaults.standard.set(copiesToAppleNotes, forKey: Key.copiesToAppleNotes) }
+    }
+
+    @Published var indexesForSpotlight: Bool {
+        didSet { UserDefaults.standard.set(indexesForSpotlight, forKey: Key.indexesForSpotlight) }
+    }
+
+    /// Calls older than this many days go to the Trash; 0 keeps them all.
+    @Published var keepsCallsForDays: Int {
+        didSet { UserDefaults.standard.set(keepsCallsForDays, forKey: Key.keepsCallsForDays) }
+    }
+
+    static let keepOptions = [0, 30, 90, 365]
+
+    /// Copied from the menu during a call, to paste into the call's chat.
+    @Published var consentMessage: String {
+        didSet { UserDefaults.standard.set(consentMessage, forKey: Key.consentMessage) }
+    }
+
+    static let defaultConsentMessage = "Heads up: I'm transcribing this call on my Mac so I can keep notes. No audio is saved. Let me know if you'd rather I didn't."
+
     @Published var launchAtLogin: Bool {
         didSet {
             do {
@@ -73,6 +100,10 @@ final class AppSettings: ObservableObject {
         language = UserDefaults.standard.string(forKey: Key.language) ?? "en-US"
         addsSummaries = UserDefaults.standard.bool(forKey: Key.addsSummaries)
         showsInDock = UserDefaults.standard.bool(forKey: Key.showsInDock)
+        copiesToAppleNotes = UserDefaults.standard.bool(forKey: Key.copiesToAppleNotes)
+        indexesForSpotlight = UserDefaults.standard.object(forKey: Key.indexesForSpotlight) as? Bool ?? true
+        keepsCallsForDays = UserDefaults.standard.integer(forKey: Key.keepsCallsForDays)
+        consentMessage = UserDefaults.standard.string(forKey: Key.consentMessage) ?? Self.defaultConsentMessage
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -102,8 +133,68 @@ final class AppSettings: ObservableObject {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Earshot", isDirectory: true)
     }
 
+    static let obsidianID = "md.obsidian"
+
     static var obsidianInstalled: Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "md.obsidian") != nil
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: obsidianID) != nil
+    }
+
+    private static var obsidianConfig: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/obsidian/obsidian.json")
+    }
+
+    enum VaultResult {
+        /// Obsidian knows the vault and was asked to open it.
+        case opened
+        /// Obsidian is running, so it has to be pointed at the folder by hand.
+        case openByHand(URL)
+    }
+
+    /// Makes Documents/Earshot an Obsidian vault and opens it, so nobody has
+    /// to know what a vault is. Obsidian keeps its vault list in its own
+    /// file and rewrites it while running, so the vault is only added there
+    /// while Obsidian is closed.
+    func makeObsidianVault() throws -> VaultResult {
+        let folder = Self.defaultFolder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        destination = .obsidian
+        folderPath = folder.path
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.obsidianID).first
+        guard let id = try Self.knownVaultID(for: folder) ?? (running == nil ? Self.addVault(folder) : nil) else {
+            running?.activate()
+            return .openByHand(folder)
+        }
+        var components = URLComponents()
+        components.scheme = "obsidian"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "vault", value: id)]
+        if let url = components.url { NSWorkspace.shared.open(url) }
+        return .opened
+    }
+
+    private static func readObsidianConfig() throws -> [String: Any] {
+        guard let data = try? Data(contentsOf: obsidianConfig) else { return [:] }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return json
+    }
+
+    private static func knownVaultID(for folder: URL) throws -> String? {
+        let vaults = try readObsidianConfig()["vaults"] as? [String: [String: Any]] ?? [:]
+        return vaults.first { ($0.value["path"] as? String) == folder.path }?.key
+    }
+
+    /// Adds the folder to Obsidian's vault list, keeping everything else in it.
+    private static func addVault(_ folder: URL) throws -> String {
+        var json = try readObsidianConfig()
+        var vaults = json["vaults"] as? [String: Any] ?? [:]
+        let id = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
+        vaults[id] = ["path": folder.path, "ts": Int(Date().timeIntervalSince1970 * 1000), "open": true]
+        json["vaults"] = vaults
+        let data = try JSONSerialization.data(withJSONObject: json, options: [.withoutEscapingSlashes])
+        try FileManager.default.createDirectory(at: obsidianConfig.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: obsidianConfig, options: .atomic)
+        return id
     }
 
     func chooseFolder() {
@@ -121,9 +212,7 @@ final class AppSettings: ObservableObject {
 
     /// Vaults Obsidian already knows about, from its own config file.
     static func obsidianVaults() -> [URL] {
-        let config = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/obsidian/obsidian.json")
-        guard let data = try? Data(contentsOf: config),
+        guard let data = try? Data(contentsOf: obsidianConfig),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let vaults = json["vaults"] as? [String: [String: Any]] else { return [] }
         return vaults.values

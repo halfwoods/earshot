@@ -153,6 +153,10 @@ struct CallMenu: View {
             meeting("Northwind onboarding", in: 40, for: 45, on: "Google Meet", .systemPurple),
             meeting("Pricing with Sam", in: 180, for: 30, on: "Teams", .systemOrange),
         ],
+        lastCalls: [
+            "Northwind onboarding": LastCall(call: call("Onboarding: Northwind", "2026-12-16", "13:30", "51 min"), person: "Priya Nair"),
+            "Pricing with Sam": LastCall(call: call("Pricing with Sam", "2026-12-10", "16:15", "38 min"), person: "Sam Lee"),
+        ],
         recentCalls: [
             call("Weekly check-in", "2026-12-18", "10:00", "24 min"),
             call("Onboarding: Northwind", "2026-12-16", "13:30", "51 min"),
@@ -175,6 +179,78 @@ func renderMenu(_ model: MenuPanelModel, appearance: NSAppearance.Name, to url: 
     view.cacheDisplay(in: view.bounds, to: rep)
     window.orderOut(nil)
     try framed(rep, dark: dark).representation(using: .png, properties: [:])!.write(to: url)
+}
+
+/// Sample calls in the sample vault, for the calls window. Returns the one to show.
+func writeSampleCalls(to folder: URL) throws -> URL {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    func lines(_ text: [(Speaker, String)]) -> [Segment] {
+        text.enumerated().map { index, line in
+            Segment(speaker: line.0, startMs: UInt64(4_000 + index * 7_000), endMs: UInt64(9_000 + index * 7_000), text: line.1)
+        }
+    }
+    let others: [(String, Date, String, [Attendee])] = [
+        ("Pricing with Sam", at(17, 16, 15), "Teams", [Attendee(name: "Sam Lee", email: nil)]),
+        ("Weekly check-in", at(18, 10, 0), "Zoom", [Attendee(name: "Jane Smith", email: nil), Attendee(name: "Sam Lee", email: nil)]),
+        ("Onboarding: Northwind", at(16, 13, 30), "Google Meet", [Attendee(name: "Priya Nair", email: nil)]),
+        ("Intro with Globex", at(4, 11, 0), "Zoom", [Attendee(name: "Tom Becker", email: nil)]),
+    ]
+    for (title, start, app, attendees) in others {
+        let transcript = CallTranscript(app: app, calendar: CalendarMatch(title: title, attendees: attendees), startedAt: start,
+                                        endedAt: start.addingTimeInterval(1_800), segments: lines([(.me, "Thanks for joining.")]), pauses: [], endedEarly: nil)
+        _ = try NoteWriter.save(transcript, to: folder, obsidianLinks: true)
+    }
+    let start = at(19, 14, 30)
+    let acme = CallTranscript(
+        app: "Zoom", calendar: CalendarMatch(title: "Acme renewal", attendees: [Attendee(name: "Jane Smith", email: nil)]),
+        startedAt: start, endedAt: start.addingTimeInterval(32 * 60),
+        segments: lines([
+            (.them, "Hi, thanks for making the time."),
+            (.me, "Of course. Shall we start with where things are?"),
+            (.them, "Sure. We're happy with the product, but the price went up more than we planned for."),
+            (.me, "That's fair. If you moved to a two-year term, I could keep this year's price."),
+            (.them, "Two years could work, if finance approves it."),
+            (.me, "I'll send the revised quote by Wednesday, and you'll check with finance?"),
+            (.them, "Yes, I'll have an answer by Friday."),
+        ]),
+        pauses: [], endedEarly: nil)
+    let note = try NoteWriter.save(acme, to: folder, obsidianLinks: true)
+    try NoteWriter.add(CallSummary(
+        overview: "Jane is happy with the product but the price rose more than planned. You offered to keep this year's price on a two-year term, and Jane will check with finance.",
+        actionItems: ["You: send the revised two-year quote by Wednesday", "Jane: get an answer from finance by Friday"]
+    ), to: note, written: NoteWriter.render(acme, obsidianLinks: true))
+    return note
+}
+
+@MainActor
+func renderCalls(showing note: URL, appearance: NSAppearance.Name, to url: URL) throws {
+    NSApp.appearance = NSAppearance(named: appearance)
+    let settings = AppSettings()
+    // The sample vault, never the real one.
+    settings.folderPath = note.deletingLastPathComponent().deletingLastPathComponent().path
+    let library = CallLibrary(settings: settings)
+    library.reload(selecting: note)
+    let window = NSWindow(
+        contentRect: NSRect(x: -10_000, y: -10_000, width: 940, height: 640),
+        styleMask: [.titled, .closable, .resizable, .miniaturizable],
+        backing: .buffered,
+        defer: false
+    )
+    window.title = "Calls"
+    window.contentView = NSHostingView(rootView: CallsView(settings: settings, library: library))
+    window.orderFrontRegardless()
+    RunLoop.main.run(until: Date().addingTimeInterval(2))
+
+    let frame = window.contentView!.superview!
+    frame.layoutSubtreeIfNeeded()
+    let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)!
+    frame.cacheDisplay(in: frame.bounds, to: rep)
+    window.orderOut(nil)
+    try framed(rep, dark: appearance == .darkAqua).representation(using: .png, properties: [:])!.write(to: url)
 }
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -203,6 +279,10 @@ MainActor.assumeIsolated {
     for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
         try! renderMenu(CallMenu.duringCall, appearance: appearance, to: output.appendingPathComponent("menu-\(suffix).png"))
         try! renderMenu(CallMenu.betweenCalls, appearance: appearance, to: output.appendingPathComponent("upcoming-\(suffix).png"))
+    }
+    let note = try! writeSampleCalls(to: sampleHome.appendingPathComponent("Documents/Work/Calls"))
+    for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+        try! renderCalls(showing: note, appearance: appearance, to: output.appendingPathComponent("calls-\(suffix).png"))
     }
 }
 UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)

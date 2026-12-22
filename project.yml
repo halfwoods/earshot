@@ -46,11 +46,13 @@ targets:
         NSAudioCaptureUsageDescription: Earshot transcribes the other side of a call when you choose Transcribe.
         NSSpeechRecognitionUsageDescription: Earshot turns call audio into text on this Mac.
         NSCalendarsFullAccessUsageDescription: Earshot names each call note after its calendar event and links the attendees.
+        NSAppleEventsUsageDescription: Earshot adds each saved call to Apple Notes when you turn that on.
     entitlements:
       path: Earshot/Earshot.entitlements
       properties:
         com.apple.security.device.audio-input: true
         com.apple.security.personal-information.calendars: true
+        com.apple.security.automation.apple-events: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.halfwoods.earshot

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -16,6 +17,16 @@ enum Launcher {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// SwiftUI only hands out its Settings opener inside a view.
     @MainActor static var openSettings: (() -> Void)?
+    @MainActor static var openNote: ((URL) -> Void)?
+
+    /// A call chosen in Spotlight.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard userActivity.activityType == CSSearchableItemActionType,
+              let path = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return false }
+        MainActor.assumeIsolated { Self.openNote?(URL(fileURLWithPath: path)) }
+        return true
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows {
@@ -52,6 +63,7 @@ struct EarshotApp: App {
 
     init() {
         let state = AppState()
+        AppDelegate.openNote = { state.open(note: $0) }
         _state = StateObject(wrappedValue: state)
         _updater = StateObject(wrappedValue: Updater(isIdle: { state.isIdle }, isTranscribing: { state.isTranscribing }))
     }
@@ -96,6 +108,7 @@ private struct MenuContent: View {
         model.error = state.lastError
         model.needsFolder = state.settings.folderPath == nil
         model.upcomingMeetings = state.upcomingMeetings
+        model.lastCalls = state.lastCalls
         model.recentCalls = state.recentCalls
         model.canCheckForUpdates = updater.canCheck
         return model
@@ -122,12 +135,13 @@ private struct MenuContent: View {
             stop: { state.stop() },
             viewTranscript: closingPanel { LiveTranscriptWindow.show(state: state) },
             copyTranscript: state.copyTranscriptSoFar,
+            copyConsentMessage: state.copyConsentMessage,
             // Joining brings the call app forward, so the panel closes first.
             transcribeMeeting: { meeting in
                 if meeting.joinURL == nil { state.transcribe(meeting) } else { closingPanel { state.transcribe(meeting) }() }
             },
             openCall: { call in closingPanel { state.open(call) }() },
-            openNotesFolder: closingPanel(state.openNotesFolder),
+            showAllCalls: closingPanel(state.showAllCalls),
             turnOnNotifications: closingPanel(state.openNotificationSettings),
             settings: closingPanel(AppDelegate.showSettings),
             setUp: closingPanel { SetupWindow.show(state: state) },

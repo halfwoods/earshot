@@ -22,6 +22,8 @@ struct MenuPanelModel {
     var error: String?
     var needsFolder = false
     var upcomingMeetings: [UpcomingMeeting] = []
+    /// The last call with someone on each upcoming meeting, by meeting id.
+    var lastCalls: [String: LastCall] = [:]
     var recentCalls: [CallNote] = []
     var canCheckForUpdates = true
 }
@@ -34,9 +36,10 @@ struct MenuPanelActions {
     var stop: () -> Void = {}
     var viewTranscript: () -> Void = {}
     var copyTranscript: () -> Void = {}
+    var copyConsentMessage: () -> Void = {}
     var transcribeMeeting: (UpcomingMeeting) -> Void = { _ in }
     var openCall: (CallNote) -> Void = { _ in }
-    var openNotesFolder: () -> Void = {}
+    var showAllCalls: () -> Void = {}
     var turnOnNotifications: () -> Void = {}
     var settings: () -> Void = {}
     var setUp: () -> Void = {}
@@ -48,6 +51,7 @@ struct MenuPanel: View {
     let model: MenuPanelModel
     let actions: MenuPanelActions
     @State private var copied = false
+    @State private var copiedConsent = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -203,6 +207,19 @@ struct MenuPanel: View {
                     .disabled(model.myLines + model.theirLines == 0)
                 }
                 PanelButton(title: "Stop and save", systemImage: "stop.fill", style: .destructive, action: actions.stop)
+                Button {
+                    actions.copyConsentMessage()
+                    copiedConsent = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copiedConsent = false }
+                } label: {
+                    Label(copiedConsent ? "Copied. Paste it into the call's chat." : "Copy “I'm transcribing” message",
+                          systemImage: copiedConsent ? "checkmark" : "hand.wave")
+                        .font(.caption)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Copies a message telling the others you're transcribing. Edit it in Settings.")
             }
         }
     }
@@ -240,7 +257,7 @@ struct MenuPanel: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 VStack(spacing: 0) {
                     ForEach(model.upcomingMeetings) { meeting in
-                        MeetingRow(meeting: meeting, now: context.date) { actions.transcribeMeeting(meeting) }
+                        MeetingRow(meeting: meeting, lastCall: model.lastCalls[meeting.id], now: context.date) { actions.transcribeMeeting(meeting) }
                     }
                 }
             }
@@ -254,12 +271,12 @@ struct MenuPanel: View {
             HStack {
                 SectionTitle(title: "Recent calls")
                 Spacer()
-                Button(action: actions.openNotesFolder) {
-                    Label("Show all", systemImage: "folder")
+                Button(action: actions.showAllCalls) {
+                    Label("Show all", systemImage: "list.bullet.rectangle")
                         .font(.caption)
                 }
                 .buttonStyle(.borderless)
-                .help("Open the notes folder")
+                .help("Open every call, with search")
             }
             .padding(.horizontal, 6)
             VStack(spacing: 0) {
@@ -302,6 +319,7 @@ private struct SectionTitle: View {
 
 private struct MeetingRow: View {
     let meeting: UpcomingMeeting
+    let lastCall: LastCall?
     let now: Date
     let action: () -> Void
     @State private var hovering = false
@@ -311,6 +329,16 @@ private struct MeetingRow: View {
     }
 
     private var isNow: Bool { meeting.start <= now }
+
+    /// What was said last time, so it's at hand before the meeting.
+    private var help: String {
+        let action = meeting.joinURL == nil
+            ? "Start transcribing “\(meeting.title)” now"
+            : "Join “\(meeting.title)” in \(meeting.platformName ?? "its app") and start transcribing"
+        guard let lastCall else { return action }
+        let recap = lastCall.call.overview ?? "“\(lastCall.call.title)”. Turn on summaries in Settings to see what was said here."
+        return "\(lastCall.label()): \(recap)\n\n\(action)"
+    }
 
     var body: some View {
         Button(action: action) {
@@ -328,6 +356,12 @@ private struct MeetingRow: View {
                         .font(.caption)
                         .foregroundStyle(isNow ? Color.green : .secondary)
                         .lineLimit(1)
+                    if let lastCall {
+                        Label(lastCall.label(), systemImage: "clock.arrow.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
                 if hovering {
@@ -345,9 +379,7 @@ private struct MeetingRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(meeting.joinURL == nil
-            ? "Start transcribing “\(meeting.title)” now"
-            : "Join “\(meeting.title)” in \(meeting.platformName ?? "its app") and start transcribing")
+        .help(help)
         .onHover { hovering = $0 }
     }
 }

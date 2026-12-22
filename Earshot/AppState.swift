@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import EventKit
 import Foundation
 import UserNotifications
@@ -23,6 +24,8 @@ final class AppState: ObservableObject {
     /// Notifications are blocked, so calls can only be announced in the menu bar.
     @Published private(set) var notificationsOff = false
     @Published private(set) var upcomingMeetings: [UpcomingMeeting] = []
+    /// The last call with someone on each upcoming meeting, by meeting id.
+    @Published private(set) var lastCalls: [String: LastCall] = [:]
 
     let settings = AppSettings()
     private var session: CallSession?
@@ -33,6 +36,8 @@ final class AppState: ObservableObject {
     private var progressTimer: Timer?
     private let worker = CallSession.queue
     private let notices = DispatchQueue(label: "com.halfwoods.earshot.notices")
+    private var watchers: Set<AnyCancellable> = []
+    private var cleanupTimer: Timer?
 
     /// Notification actions arrive through a C callback with no context.
     private static weak var current: AppState?
@@ -58,6 +63,10 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.refreshUpcomingMeetings() }
         }
         checkNotifications()
+        watchSettings()
+        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.removeOldCalls() }
+        }
         DispatchQueue.main.async { if self.settings.showsInDock { self.settings.applyDockVisibility() } }
         if !settings.hasCompletedSetup {
             DispatchQueue.main.async { SetupWindow.show(state: self) }
@@ -305,6 +314,7 @@ final class AppState: ObservableObject {
                             hasSummary = await Self.addSummary(of: transcript, to: url, obsidianLinks: obsidianLinks, language: summaryLanguage)
                         }
                         self.postSaved(url, title: "Call saved", hasSummary: hasSummary)
+                        self.saved(url)
                     }
                 case .failure(let error):
                     self.report("The note wasn't saved: \(error.localizedDescription)", title: "Earshot couldn't save the call")
@@ -357,12 +367,96 @@ final class AppState: ObservableObject {
     }
 
     private func refreshUpcomingMeetings() {
+        let root = settings.folderPath
+        let folder = settings.callsFolder
         notices.async {
             let meetings = CalendarMatcher.upcoming()
+            let calls = meetings.isEmpty ? [] : root.flatMap { root in folder.map { CallNote.all(in: $0, root: root) } } ?? []
+            var lastCalls: [String: LastCall] = [:]
+            for meeting in meetings {
+                lastCalls[meeting.id] = LastCall.find(for: meeting.match, in: calls)
+            }
             Task { @MainActor in
                 if meetings != self.upcomingMeetings { self.upcomingMeetings = meetings }
+                if lastCalls != self.lastCalls { self.lastCalls = lastCalls }
             }
         }
+    }
+
+    // MARK: Apple Notes, Spotlight and cleanup
+
+    /// Runs once a new note, and its summary if any, is written.
+    private func saved(_ note: URL) {
+        NotificationCenter.default.post(name: .callsChanged, object: nil)
+        guard let root = settings.folderPath else { return }
+        let copiesToNotes = settings.copiesToAppleNotes
+        let indexes = settings.indexesForSpotlight
+        notices.async {
+            guard let call = CallNote.all(in: note.deletingLastPathComponent(), root: root).first(where: { $0.url == note }) else { return }
+            if indexes { CallSearchIndex.add(call) }
+            guard copiesToNotes, let document = call.document() else { return }
+            do {
+                try AppleNotes.add(call, document: document)
+            } catch {
+                Task { @MainActor in self.report(error.localizedDescription, title: "Earshot couldn't add the call to Apple Notes") }
+            }
+        }
+    }
+
+    /// Spotlight and cleanup follow the folder and their settings.
+    private func watchSettings() {
+        Publishers.CombineLatest3(settings.$folderPath, settings.$destination, settings.$subfolder)
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.reindexCalls() } }
+            .store(in: &watchers)
+        // @Published sends before the value is stored, so read it after.
+        settings.$indexesForSpotlight.dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] on in
+                MainActor.assumeIsolated { on ? self?.reindexCalls() : CallSearchIndex.removeAll() }
+            }
+            .store(in: &watchers)
+        settings.$keepsCallsForDays
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.removeOldCalls() } }
+            .store(in: &watchers)
+    }
+
+    private func reindexCalls() {
+        guard settings.indexesForSpotlight else { return }
+        let root = settings.folderPath
+        let folder = settings.callsFolder
+        notices.async {
+            guard let root, let folder else { return CallSearchIndex.removeAll() }
+            CallSearchIndex.replaceAll(with: CallNote.all(in: folder, root: root))
+        }
+    }
+
+    private func removeOldCalls() {
+        let days = settings.keepsCallsForDays
+        guard days > 0, let root = settings.folderPath, let folder = settings.callsFolder else { return }
+        notices.async {
+            let old = CallCleanup.expired(CallNote.all(in: folder, root: root), keepingDays: days, now: Date())
+            guard !old.isEmpty else { return }
+            let moved = CallCleanup.moveToTrash(old)
+            CallSearchIndex.remove(moved)
+            Task { @MainActor in
+                guard !moved.isEmpty else { return }
+                self.refreshRecentCalls()
+                NotificationCenter.default.post(name: .callsChanged, object: nil)
+                self.post(title: "Moved old calls to the Trash",
+                          body: "\(moved.count) call\(moved.count == 1 ? "" : "s") older than \(Self.age(days)). You can put them back from the Trash.",
+                          route: nil)
+            }
+        }
+    }
+
+    static func age(_ days: Int) -> String {
+        days == 365 ? "a year" : "\(days) days"
+    }
+
+    func copyConsentMessage() {
+        ClaudeConnection.copy(settings.consentMessage)
     }
 
     private func refreshRecentCalls() {
@@ -379,17 +473,18 @@ final class AppState: ObservableObject {
         open(note: call.url)
     }
 
-    /// The calls folder only exists after the first call, so fall back to its parent.
-    func openNotesFolder() {
-        guard let root = settings.folderPath else { return }
-        let folder = settings.callsFolder.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        NSWorkspace.shared.open(folder ?? URL(fileURLWithPath: root))
+    func showAllCalls() {
+        CallsWindow.show(settings: settings)
     }
 
-    /// Opens the note in Obsidian when it's inside the vault, and in the
-    /// default Markdown app otherwise (including in folder mode).
-    private func open(note: URL, heading: String? = nil) {
-        NSWorkspace.shared.open(obsidianURL(for: note, heading: heading) ?? note)
+    /// Opens the note in Obsidian when it's inside the vault, and in
+    /// Earshot's calls window otherwise (including in folder mode).
+    func open(note: URL, heading: String? = nil) {
+        if let url = obsidianURL(for: note, heading: heading) {
+            NSWorkspace.shared.open(url)
+        } else {
+            CallsWindow.show(settings: settings, selecting: note)
+        }
     }
 
     /// nil when the note isn't in the Obsidian vault or Obsidian isn't installed.
@@ -406,7 +501,7 @@ final class AppState: ObservableObject {
         post(title: title, body: note.deletingPathExtension().lastPathComponent, route: "note:\(note.path)", category: category)
     }
 
-    private func report(_ message: String, title: String) {
+    func report(_ message: String, title: String) {
         lastError = message
         post(title: title, body: message, route: nil)
     }
@@ -420,4 +515,9 @@ final class AppState: ObservableObject {
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
+}
+
+extension Notification.Name {
+    /// A call was saved or removed, so lists of calls should be read again.
+    static let callsChanged = Notification.Name("com.halfwoods.earshot.callsChanged")
 }

@@ -289,4 +289,47 @@ check(EchoFilter.removeEchoes(from: japanese).count == 1, "echo filter works wit
 let discarded = CallJournal(app: "Zoom", calendar: nil, startedAt: at(0), in: unfinished)!
 discarded.delete()
 check(try FileManager.default.contentsOfDirectory(atPath: unfinished.path).isEmpty, "saved call's journal is deleted")
+
+// A saved note reads back into its summary and transcript
+let summarizedCall = CallNote.all(in: summaryFolder, root: vault.path).first
+check(summarizedCall?.overview == "Talked # renewal", "a call's summary is read from its note")
+check(summarizedCall?.attendeeNames == ["Jane Smith", "ops@acme.com", "Sam Ops Lee"], "attendee links read as names")
+let readBack = summarizedCall?.document()
+check(readBack?.actionItems == ["Send quote"], "action items are read from the note")
+check(readBack?.items == [.turn(speaker: "Them", time: "00:01", text: "Hello")], "transcript lines are read from the note")
+let pausedNote = CallDocument.parse("\n# Sync — 2026-12-19 14:30\n\n> Apple Speech stopped.\n\n**Me** [00:04]: Hi *there*\n\n_Paused from 00:05 to 00:09._\n")
+check(pausedNote.items == [.text("Apple Speech stopped."), .turn(speaker: "Me", time: "00:04", text: "Hi *there*"), .text("Paused from 00:05 to 00:09.")], "notices and pauses read as asides")
+check(pausedNote.plainText(title: "Sync", details: "Fri").hasSuffix("Apple Speech stopped.\nMe: Hi *there*\nPaused from 00:05 to 00:09."), "plain text lists the conversation")
+
+// Apple Notes gets escaped HTML
+let html = AppleNotes.html(for: summarizedCall!, document: CallDocument(overview: "<b>a & b</b>", actionItems: [], items: [.turn(speaker: "Me", time: "00:01", text: "x < y")]))
+check(html.contains("&lt;b&gt;a &amp; b&lt;/b&gt;") && html.contains("x &lt; y") && !html.contains("<b>a"), "Apple Notes text is escaped")
+
+// The last call with someone on an upcoming meeting
+func note(_ title: String, _ date: String, _ attendees: [String]) -> CallNote {
+    CallNote(url: URL(fileURLWithPath: "/n/\(title) \(date).md"), relativePath: title, title: title, date: date, start: "10:00", duration: "30m", app: "Zoom", attendees: attendees)
+}
+let history = [note("Pricing", "2026-12-17", ["[[Sam Lee]]"]), note("Weekly check-in", "2026-12-12", ["[[Jane Smith]]", "ops@acme.com"]), note("Weekly check-in", "2026-12-05", [])]
+let upcomingJane = CalendarMatch(title: "Renewal", attendees: [Attendee(name: "Jane Smith", email: "jane@acme.com")])
+check(LastCall.find(for: upcomingJane, in: history) == LastCall(call: history[1], person: "Jane Smith"), "the last call is found by person")
+check(LastCall.find(for: CalendarMatch(title: "Ops", attendees: [Attendee(name: nil, email: "OPS@acme.com")]), in: history)?.call == history[1], "the last call is found by address")
+check(LastCall.find(for: CalendarMatch(title: "weekly check-in", attendees: [Attendee(name: "Pat", email: nil)]), in: history) == LastCall(call: history[1], person: nil), "a recurring meeting matches by title")
+check(LastCall.find(for: CalendarMatch(title: "New", attendees: []), in: history) == nil, "no last call for someone new")
+check(LastCall(call: history[1], person: "Jane Smith").label(locale: Locale(identifier: "en_GB")) == "Last call with Jane · 12 Dec", "the last call reads naturally")
+
+// Old calls are moved out only once they pass the chosen age
+var gmt = Calendar(identifier: .gregorian)
+gmt.timeZone = TimeZone(identifier: "UTC")!
+let today = gmt.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 9))!
+let ages = [note("Old", "2026-09-22", []), note("Edge", "2026-09-23", []), note("New", "2026-12-21", []), note("Undated", "", [])]
+check(CallCleanup.expired(ages, keepingDays: 90, now: today, calendar: gmt).map(\.title) == ["Old"], "only calls past the age are removed")
+check(CallCleanup.expired(ages, keepingDays: 0, now: today, calendar: gmt).isEmpty, "keeping forever removes nothing")
+
+// Other AI apps get Earshot's server the same way Claude does
+let cursorConfig = ClaudeConnection.cursorInstallURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "config" }?.value }
+    .flatMap { Data(base64Encoded: $0) }
+    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+check(cursorConfig?["args"] as? [String] == ["--mcp"] && ClaudeConnection.cursorInstallURL?.absoluteString.hasPrefix("cursor://anysphere.cursor-deeplink/mcp/install?name=earshot&config=") == true, "Cursor's link carries the server")
+check(ClaudeConnection.codexCommand.hasPrefix("codex mcp add earshot -- \"") && ClaudeConnection.codexCommand.hasSuffix("\" --mcp"), "Codex command adds the server")
+check(ClaudeConnection.mcpConfigJSON.contains("\"mcpServers\"") && ClaudeConnection.mcpConfigJSON.contains("\"--mcp\""), "MCP settings list the server")
 exit(failures == 0 ? 0 : 1)

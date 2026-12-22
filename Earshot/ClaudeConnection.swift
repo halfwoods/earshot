@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Connects Earshot's read-only MCP server to Claude Desktop and Claude Code.
+/// Connects Earshot's read-only MCP server to Claude and other AI apps.
 enum ClaudeConnection {
     static let serverName = "earshot"
 
@@ -11,6 +11,36 @@ enum ClaudeConnection {
 
     static var claudeCodeCommand: String {
         "claude mcp add --scope user \(serverName) -- \"\(executablePath)\" --mcp"
+    }
+
+    static var codexCommand: String {
+        "codex mcp add \(serverName) -- \"\(executablePath)\" --mcp"
+    }
+
+    private static var serverConfig: [String: Any] {
+        ["command": executablePath, "args": ["--mcp"]]
+    }
+
+    /// What MCP apps such as LM Studio, Windsurf or Zed take in their settings.
+    static var mcpConfigJSON: String {
+        let json = ["mcpServers": [serverName: serverConfig]]
+        let data = (try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    static var cursorInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.todesktop.230313mzl4w4u92") != nil
+    }
+
+    /// Cursor's install link carries the server's settings as Base64 JSON.
+    static var cursorInstallURL: URL? {
+        guard let data = try? JSONSerialization.data(withJSONObject: serverConfig, options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+        var components = URLComponents()
+        components.scheme = "cursor"
+        components.host = "anysphere.cursor-deeplink"
+        components.path = "/mcp/install"
+        components.queryItems = [URLQueryItem(name: "name", value: serverName), URLQueryItem(name: "config", value: data.base64EncodedString())]
+        return components.url
     }
 
     private static var desktopConfig: URL {

@@ -6,11 +6,13 @@ import UserNotifications
 
 struct NotesSection: View {
     @ObservedObject var settings: AppSettings
-    private let knownVaults = AppSettings.obsidianVaults()
+    @State private var knownVaults = AppSettings.obsidianVaults()
+    @State private var obsidianInstalled = AppSettings.obsidianInstalled
+    @State private var vaultMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Earshot saves each call as a Markdown note: a plain text file you can open in Obsidian or any text editor.")
+            Text("Earshot saves each call as a Markdown note: a plain text file you can read in Earshot, Obsidian or any text editor.")
             Picker("Save notes to", selection: Binding(
                 get: { settings.destination },
                 set: { choose($0) }
@@ -19,6 +21,10 @@ struct NotesSection: View {
                 Text("A folder").tag(AppSettings.Destination.folder)
             }
             .pickerStyle(.segmented)
+
+            if settings.usesObsidian, !obsidianInstalled || knownVaults.isEmpty {
+                obsidianHelp
+            }
 
             if settings.usesObsidian, !knownVaults.isEmpty {
                 Picker("Vault", selection: Binding(
@@ -57,10 +63,62 @@ struct NotesSection: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Notes go straight into this folder, created on the first call. Clicking **Call saved** opens the note in your default app for Markdown files.")
+                Text("Notes go straight into this folder, created on the first call. Read them in Earshot (**Show all** in the menu), or in any app that opens a folder of Markdown files, such as iA Writer, Typora, Zettlr or VS Code.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            Toggle("Also add each call to Apple Notes", isOn: $settings.copiesToAppleNotes)
+                .padding(.top, 6)
+            Text("In an “Earshot” folder in Notes, with the summary and transcript, so they sync wherever your Notes do, such as iCloud. macOS asks once to let Earshot use Notes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            obsidianInstalled = AppSettings.obsidianInstalled
+            knownVaults = AppSettings.obsidianVaults()
+        }
+    }
+
+    /// For people new to Obsidian: where to get it, and a vault made for them.
+    private var obsidianHelp: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                if !obsidianInstalled {
+                    Label("Obsidian is a free notes app that turns these calls into linked pages for each person.", systemImage: "link")
+                    HStack {
+                        Button("Get Obsidian") { NSWorkspace.shared.open(URL(string: "https://obsidian.md/download")!) }
+                        Text("Then come back here.").font(.callout).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label("New to Obsidian? Earshot can make a vault for your calls: a folder Obsidian keeps its notes in.", systemImage: "sparkles")
+                }
+                HStack {
+                    Button("Make a vault for my calls", action: makeVault)
+                        .disabled(!obsidianInstalled)
+                    Text("Creates an Earshot folder in Documents and opens it in Obsidian.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                if let vaultMessage {
+                    Text(.init(vaultMessage)).font(.callout)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
+    }
+
+    private func makeVault() {
+        do {
+            switch try settings.makeObsidianVault() {
+            case .opened:
+                vaultMessage = "Done. Your calls will go in **Earshot** in Obsidian."
+            case .openByHand:
+                vaultMessage = "Made **Documents/Earshot**. Obsidian is already open, so in Obsidian choose **Manage vaults → Open folder as vault** and pick it."
+            }
+            knownVaults = AppSettings.obsidianVaults()
+        } catch {
+            vaultMessage = "Couldn't make the vault: \(error.localizedDescription)"
         }
     }
 
@@ -249,7 +307,7 @@ struct ClaudeSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("Claude can find, read and search your calls, so you can ask about them in your own words. It can't change or delete anything.")
+            Text("Claude and other AI apps can find, read and search your calls, so you can ask about them in your own words. They can't change or delete anything.")
                 .foregroundStyle(.secondary)
 
             ClaudeStep(number: 1, title: "Connect Claude") {
@@ -318,10 +376,38 @@ struct ClaudeSection: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("No Claude?").font(.headline)
+                HStack(spacing: 8) {
+                    Text("Other AI apps").font(.headline)
+                    Text("Optional").font(.caption).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    if ClaudeConnection.cursorInstalled {
+                        ClaudeRow(title: "Cursor", detail: "Cursor asks you to confirm.") {
+                            Button("Add to Cursor") { if let url = ClaudeConnection.cursorInstallURL { NSWorkspace.shared.open(url) } }
+                        }
+                        Divider()
+                    }
+                    ClaudeRow(title: "Codex", detail: "Paste the command into Terminal once.") {
+                        CopyButton(text: ClaudeConnection.codexCommand, label: "Copy command")
+                            .help(ClaudeConnection.codexCommand)
+                    }
+                    Divider()
+                    ClaudeRow(title: "Any app that supports MCP", detail: "Such as LM Studio, Windsurf, Zed or VS Code. Paste this into the app's MCP settings.") {
+                        CopyButton(text: ClaudeConnection.mcpConfigJSON, label: "Copy settings")
+                            .help(ClaudeConnection.mcpConfigJSON)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No AI app?").font(.headline)
                 Toggle("Add a short summary to each note", isOn: $settings.addsSummaries)
                     .disabled(summariesUnavailable != nil)
-                Text(summariesUnavailable ?? "Apple Intelligence writes it on your Mac, with any action items. Claude's notes are more thorough.")
+                Text(summariesUnavailable ?? "Apple Intelligence writes it on your Mac, with any action items. Claude's notes are more thorough. Summaries also show before your next meeting with the same people.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -438,6 +524,40 @@ struct SettingsView: View {
                     NotesSection(settings: settings)
                     Divider()
                     VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Show calls in Spotlight search", isOn: $settings.indexesForSpotlight)
+                        Text("Find a call with ⌘Space by its title, the people on it or anything said. It opens in Earshot.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Picker("Keep calls", selection: $settings.keepsCallsForDays) {
+                            Text("Forever").tag(0)
+                            ForEach(AppSettings.keepOptions.filter { $0 > 0 }, id: \.self) { days in
+                                Text("For \(AppState.age(days))").tag(days)
+                            }
+                        }
+                        .fixedSize()
+                        Text(settings.keepsCallsForDays == 0
+                            ? "Earshot never deletes calls."
+                            : "Calls older than \(AppState.age(settings.keepsCallsForDays)) move to the Trash, where you can still put them back. Copies in Apple Notes stay.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Message for others on the call")
+                        TextField("Message for others on the call", text: $settings.consentMessage, axis: .vertical)
+                            .labelsHidden()
+                            .lineLimit(2...4)
+                        HStack {
+                            Text("During a call, the menu copies this so you can paste it into the call's chat. In some places everyone has to agree before a call is recorded.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            if settings.consentMessage != AppSettings.defaultConsentMessage {
+                                Button("Reset") { settings.consentMessage = AppSettings.defaultConsentMessage }
+                            }
+                        }
+                    }
+                    Divider()
+                    VStack(alignment: .leading, spacing: 10) {
                         Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
                         Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
                         Toggle("Install updates automatically", isOn: $updates)
@@ -458,7 +578,7 @@ struct SettingsView: View {
                 .tabItem { Label("Speech", systemImage: "waveform") }
 
             ScrollView { ClaudeSection(settings: settings).padding(20) }
-                .tabItem { Label("Claude", systemImage: "sparkles") }
+                .tabItem { Label("AI apps", systemImage: "sparkles") }
         }
         .frame(width: 620, height: 620)
     }
@@ -746,7 +866,7 @@ private struct SetupView: View {
     let close: () -> Void
     @State private var step = 0
 
-    private let titles = ["Welcome", "Notes", "Calendar", "Permissions", "Test", "Claude", "Done"]
+    private let titles = ["Welcome", "Notes", "Calendar", "Permissions", "Test", "AI apps", "Done"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -791,7 +911,7 @@ private struct SetupView: View {
                 Label("When a call starts in Zoom, Teams, Meet, Slack, FaceTime, WhatsApp or a dialer, you get a notification with **Transcribe**, and the menu bar icon turns blue.", systemImage: "bell")
                 Label("Both sides are transcribed live on your Mac with Apple's speech recognition. Audio is never saved.", systemImage: "waveform")
                 Label("When the call ends, the transcript is saved as a note named after the calendar event, listing its attendees.", systemImage: "doc.text")
-                Label("Optionally, Claude can search your calls and write meeting notes from them.", systemImage: "sparkles")
+                Label("Read and search every call in Earshot, Obsidian, Apple Notes or Spotlight. Optionally, Claude and other AI apps can answer questions about them.", systemImage: "sparkles")
                 Text("Earshot lives in the menu bar. Setup takes about two minutes.")
                     .foregroundStyle(.secondary)
             }
