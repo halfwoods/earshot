@@ -9,8 +9,8 @@ settings:
     # The capture and speech code relies on the Swift 5 language mode's concurrency checking.
     SWIFT_VERSION: "5.0"
     ARCHS: arm64
-    MARKETING_VERSION: "0.2.7"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "0.2.8"
+    CURRENT_PROJECT_VERSION: "12"
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
