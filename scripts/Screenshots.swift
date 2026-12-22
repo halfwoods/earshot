@@ -253,6 +253,56 @@ func renderCalls(showing note: URL, appearance: NSAppearance.Name, to url: URL) 
     try framed(rep, dark: appearance == .darkAqua).representation(using: .png, properties: [:])!.write(to: url)
 }
 
+/// The Settings window's toolbar tabs, as SwiftUI's Settings scene draws them.
+final class SettingsTabs: NSObject, NSToolbarDelegate {
+    static let tabs = [("General", "gearshape"), ("Calendar", "calendar"), ("Permissions", "lock"), ("Speech", "waveform"), ("AI apps", "sparkles")]
+    var ids: [NSToolbarItem.Identifier] { Self.tabs.map { NSToolbarItem.Identifier($0.0) } }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { ids }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { ids }
+    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { ids }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = id.rawValue
+        item.image = NSImage(systemSymbolName: Self.tabs.first { $0.0 == id.rawValue }!.1, accessibilityDescription: nil)
+        item.action = #selector(select)
+        item.target = self
+        return item
+    }
+    @objc func select() {}
+}
+
+@MainActor
+func renderSettings(appearance: NSAppearance.Name, to url: URL) throws {
+    NSApp.appearance = NSAppearance(named: appearance)
+    let window = NSWindow(
+        contentRect: NSRect(x: -10_000, y: -10_000, width: 620, height: 620),
+        styleMask: [.titled, .closable],
+        backing: .buffered,
+        defer: false
+    )
+    window.title = "General"
+    let tabs = SettingsTabs()
+    let toolbar = NSToolbar(identifier: "settings")
+    toolbar.delegate = tabs
+    toolbar.displayMode = .iconAndLabel
+    window.toolbar = toolbar
+    window.toolbarStyle = .preference
+    toolbar.selectedItemIdentifier = tabs.ids[0]
+    window.contentView = NSHostingView(rootView: GeneralSettings(settings: AppSettings(), updates: .constant(true)))
+    window.orderFrontRegardless()
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    window.makeFirstResponder(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+
+    let frame = window.contentView!.superview!
+    frame.layoutSubtreeIfNeeded()
+    let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)!
+    frame.cacheDisplay(in: frame.bounds, to: rep)
+    window.orderOut(nil)
+    try framed(rep, dark: appearance == .darkAqua).representation(using: .png, properties: [:])!.write(to: url)
+}
+
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 sampleHome = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
 
@@ -279,6 +329,10 @@ MainActor.assumeIsolated {
     for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
         try! renderMenu(CallMenu.duringCall, appearance: appearance, to: output.appendingPathComponent("menu-\(suffix).png"))
         try! renderMenu(CallMenu.betweenCalls, appearance: appearance, to: output.appendingPathComponent("upcoming-\(suffix).png"))
+    }
+    // Before the calls window, which points the notes folder at the sample calls.
+    for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+        try! renderSettings(appearance: appearance, to: output.appendingPathComponent("settings-\(suffix).png"))
     }
     let note = try! writeSampleCalls(to: sampleHome.appendingPathComponent("Documents/Work/Calls"))
     for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {

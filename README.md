@@ -56,6 +56,12 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
     <td align="center"><sub>Save to Obsidian or a folder</sub></td>
     <td align="center"><sub>Connect Claude or another AI app</sub></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/settings-dark.png"><img src=".github/assets/settings-light.png" alt="Earshot's General settings: where notes are saved, Apple Notes, Spotlight, how long to keep calls, and Hide Earshot when you share your screen, turned on" width="50%"></picture></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Hidden when you share your screen</sub></td>
+  </tr>
 </table>
 
 ## Get started

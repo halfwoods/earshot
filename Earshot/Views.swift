@@ -519,61 +519,8 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    NotesSection(settings: settings)
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Show calls in Spotlight search", isOn: $settings.indexesForSpotlight)
-                        Text("Find a call with ⌘Space by its title, the people on it or anything said. It opens in Earshot.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        Picker("Keep calls", selection: $settings.keepsCallsForDays) {
-                            Text("Forever").tag(0)
-                            ForEach(AppSettings.keepOptions.filter { $0 > 0 }, id: \.self) { days in
-                                Text("For \(AppState.age(days))").tag(days)
-                            }
-                        }
-                        .fixedSize()
-                        Text(settings.keepsCallsForDays == 0
-                            ? "Earshot never deletes calls."
-                            : "Calls older than \(AppState.age(settings.keepsCallsForDays)) move to the Trash, where you can still put them back. Copies in Apple Notes stay.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Hide Earshot when you share your screen", isOn: $settings.hidesFromScreenSharing)
-                        Text("Asks macOS to leave Earshot's windows and menu out of screen shares and recordings, so others on the call don't see the transcript. Its menu-bar icon still shows. Not every app or macOS version honours this, so try a test share first, or share one window instead of your whole screen.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Message for others on the call")
-                        TextField("Message for others on the call", text: $settings.consentMessage, axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(2...4)
-                        HStack {
-                            Text("During a call, the menu copies this so you can paste it into the call's chat. In some places everyone has to agree before a call is recorded.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                            if settings.consentMessage != AppSettings.defaultConsentMessage {
-                                Button("Reset") { settings.consentMessage = AppSettings.defaultConsentMessage }
-                            }
-                        }
-                    }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
-                        Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
-                        Toggle("Install updates automatically", isOn: $updates)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-            }
-            .tabItem { Label("General", systemImage: "gearshape") }
+            GeneralSettings(settings: settings, updates: $updates)
+                .tabItem { Label("General", systemImage: "gearshape") }
 
             ScrollView { CalendarSection().padding(20) }
                 .tabItem { Label("Calendar", systemImage: "calendar") }
@@ -588,6 +535,68 @@ struct SettingsView: View {
                 .tabItem { Label("AI apps", systemImage: "sparkles") }
         }
         .frame(width: 620, height: 620)
+    }
+}
+
+struct GeneralSettings: View {
+    @ObservedObject var settings: AppSettings
+    @Binding var updates: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                NotesSection(settings: settings)
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Show calls in Spotlight search", isOn: $settings.indexesForSpotlight)
+                    Text("Find a call with ⌘Space by its title, the people on it or anything said. It opens in Earshot.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Picker("Keep calls", selection: $settings.keepsCallsForDays) {
+                        Text("Forever").tag(0)
+                        ForEach(AppSettings.keepOptions.filter { $0 > 0 }, id: \.self) { days in
+                            Text("For \(AppState.age(days))").tag(days)
+                        }
+                    }
+                    .fixedSize()
+                    Text(settings.keepsCallsForDays == 0
+                        ? "Earshot never deletes calls."
+                        : "Calls older than \(AppState.age(settings.keepsCallsForDays)) move to the Trash, where you can still put them back. Copies in Apple Notes stay.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Hide Earshot when you share your screen", isOn: $settings.hidesFromScreenSharing)
+                    Text("Asks macOS to leave Earshot's windows and menu out of screen shares and recordings, so others on the call don't see the transcript. Its menu-bar icon still shows. Not every app or macOS version honours this, so try a test share first, or share one window instead of your whole screen.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Message for others on the call")
+                    TextField("Message for others on the call", text: $settings.consentMessage, axis: .vertical)
+                        .labelsHidden()
+                        .lineLimit(2...4)
+                    HStack {
+                        Text("During a call, the menu copies this so you can paste it into the call's chat. In some places everyone has to agree before a call is recorded.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        if settings.consentMessage != AppSettings.defaultConsentMessage {
+                            Button("Reset") { settings.consentMessage = AppSettings.defaultConsentMessage }
+                        }
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Open Earshot at login", isOn: $settings.launchAtLogin)
+                    Toggle("Show Earshot in the Dock", isOn: $settings.showsInDock)
+                    Toggle("Install updates automatically", isOn: $updates)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
     }
 }
 
