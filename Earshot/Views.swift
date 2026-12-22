@@ -544,7 +544,7 @@ struct SettingsView: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle("Hide Earshot when you share your screen", isOn: $settings.hidesFromScreenSharing)
-                        Text("Earshot's windows and menu stay out of screen shares and recordings, so others on the call don't see the transcript. Its menu-bar icon still shows.")
+                        Text("Asks macOS to leave Earshot's windows and menu out of screen shares and recordings, so others on the call don't see the transcript. Its menu-bar icon still shows. Not every app or macOS version honours this, so try a test share first, or share one window instead of your whole screen.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
