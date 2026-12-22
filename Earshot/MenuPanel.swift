@@ -21,6 +21,7 @@ struct MenuPanelModel {
     var notificationsOff = false
     var error: String?
     var needsFolder = false
+    var upcomingMeetings: [UpcomingMeeting] = []
     var recentCalls: [CallNote] = []
     var canCheckForUpdates = true
 }
@@ -33,6 +34,7 @@ struct MenuPanelActions {
     var stop: () -> Void = {}
     var viewTranscript: () -> Void = {}
     var copyTranscript: () -> Void = {}
+    var transcribeMeeting: (UpcomingMeeting) -> Void = { _ in }
     var openCall: (CallNote) -> Void = { _ in }
     var openNotesFolder: () -> Void = {}
     var turnOnNotifications: () -> Void = {}
@@ -52,6 +54,7 @@ struct MenuPanel: View {
             header
             callCard
             notices
+            if showsUpcoming { upcomingMeetings }
             if !model.recentCalls.isEmpty { recentCalls }
             footer
         }
@@ -219,15 +222,37 @@ struct MenuPanel: View {
         }
     }
 
+    // MARK: Upcoming meetings
+
+    /// Only while nothing is being transcribed, since a click starts a call.
+    private var showsUpcoming: Bool {
+        switch model.call {
+        case .idle, .detected: return !model.upcomingMeetings.isEmpty
+        default: return false
+        }
+    }
+
+    private var upcomingMeetings: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionTitle(title: "Upcoming")
+                .padding(.horizontal, 6)
+            // Re-renders so "In 5 min" and "Now" stay right while the panel is open.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(spacing: 0) {
+                    ForEach(model.upcomingMeetings) { meeting in
+                        MeetingRow(meeting: meeting, now: context.date) { actions.transcribeMeeting(meeting) }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Recent calls
 
     private var recentCalls: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Recent calls")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
+                SectionTitle(title: "Recent calls")
                 Spacer()
                 Button(action: actions.openNotesFolder) {
                     Label("Show all", systemImage: "folder")
@@ -263,6 +288,67 @@ struct MenuPanel: View {
 }
 
 // MARK: - Pieces
+
+private struct SectionTitle: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(.uppercase)
+    }
+}
+
+private struct MeetingRow: View {
+    let meeting: UpcomingMeeting
+    let now: Date
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var color: Color {
+        meeting.calendarColor.map { Color(cgColor: $0) } ?? .accentColor
+    }
+
+    private var isNow: Bool { meeting.start <= now }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: meeting.platformName == nil ? "person.2.fill" : "video.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(color)
+                    .frame(width: 28, height: 28)
+                    .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(meeting.title)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                    Text([meeting.when(now: now), meeting.platformName].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(isNow ? Color.green : .secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if hovering {
+                    Label("Transcribe", systemImage: "record.circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor.gradient, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(.quaternary.opacity(hovering ? 1 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Start transcribing “\(meeting.title)” now")
+        .onHover { hovering = $0 }
+    }
+}
 
 private struct Card<Content: View>: View {
     var tint: Color?

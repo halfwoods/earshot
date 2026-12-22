@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import Foundation
 import UserNotifications
 
@@ -21,6 +22,7 @@ final class AppState: ObservableObject {
     @Published private(set) var lastError: String?
     /// Notifications are blocked, so calls can only be announced in the menu bar.
     @Published private(set) var notificationsOff = false
+    @Published private(set) var upcomingMeetings: [UpcomingMeeting] = []
 
     let settings = AppSettings()
     private var session: CallSession?
@@ -47,13 +49,13 @@ final class AppState: ObservableObject {
         CallDetector.shared.start()
         recoverUnfinishedCalls()
         refreshRecentCalls()
-        // Notes can be added, renamed or deleted outside Earshot, so look again
-        // each time the menu opens.
-        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refreshRecentCalls()
-                self?.checkNotifications()
-            }
+        refreshUpcomingMeetings()
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            guard (note.object as? NSWindow)?.className.contains("MenuBarExtra") == true else { return }
+            MainActor.assumeIsolated { self?.panelOpened() }
+        }
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshUpcomingMeetings() }
         }
         checkNotifications()
         DispatchQueue.main.async { if self.settings.showsInDock { self.settings.applyDockVisibility() } }
@@ -145,7 +147,17 @@ final class AppState: ObservableObject {
         startTranscribing(app: CallDetector.shared.likelyCallApp)
     }
 
-    private func startTranscribing(app: WatchedApp?) {
+    /// Started from an upcoming meeting in the menu, so the note uses that
+    /// invite even when the call starts early or late. The meeting's call app
+    /// is watched for the hang-up when no app is using the mic yet.
+    func transcribe(_ meeting: UpcomingMeeting) {
+        let app = CallDetector.shared.likelyCallApp ?? meeting.callApps
+            .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+            .lazy.compactMap(WatchedApp.named).first
+        startTranscribing(app: app, calendar: meeting.match)
+    }
+
+    private func startTranscribing(app: WatchedApp?, calendar chosen: CalendarMatch? = nil) {
         guard phase == .watching else { return }
         phase = .starting
         lastError = nil
@@ -157,7 +169,7 @@ final class AppState: ObservableObject {
         let appName = app?.name ?? CallTranscript.unknownApp
         let language = settings.language
         worker.async {
-            let calendar = CalendarMatcher.match(app: app)
+            let calendar = chosen ?? CalendarMatcher.match(app: app)
             let session = CallSession(app: appName, calendar: calendar, language: language)
             do {
                 try CallSession.requestPermissions()
@@ -328,6 +340,23 @@ final class AppState: ObservableObject {
         } catch {
             NSLog("[Earshot] Couldn't add the summary: \(error.localizedDescription)")
             return false
+        }
+    }
+
+    /// Notes and calendars change outside Earshot, so look again each time
+    /// the menu-bar panel opens.
+    func panelOpened() {
+        refreshRecentCalls()
+        refreshUpcomingMeetings()
+        checkNotifications()
+    }
+
+    private func refreshUpcomingMeetings() {
+        notices.async {
+            let meetings = CalendarMatcher.upcoming()
+            Task { @MainActor in
+                if meetings != self.upcomingMeetings { self.upcomingMeetings = meetings }
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import EventKit
 import Foundation
 
@@ -6,9 +7,54 @@ struct Attendee: Equatable, Codable {
     let email: String?
 }
 
-struct CalendarMatch: Codable {
+struct CalendarMatch: Codable, Equatable {
     let title: String
     let attendees: [Attendee]
+}
+
+/// A meeting coming up in the calendar, shown in the menu so its call can be
+/// transcribed with one click.
+struct UpcomingMeeting: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let start: Date
+    let end: Date
+    /// "Zoom", "Google Meet" and so on, when the invite has a call link.
+    let platformName: String?
+    /// Apps that could run the call, most likely first, for hang-up detection.
+    let callApps: [String]
+    let calendarColor: CGColor?
+    let match: CalendarMatch
+    /// A call link or someone else invited; a block of focus time is neither.
+    let isCall: Bool
+
+    /// The next `limit` calls that haven't ended, soonest first.
+    static func select(_ meetings: [UpcomingMeeting], now: Date, limit: Int = 3) -> [UpcomingMeeting] {
+        Array(meetings.filter { $0.isCall && $0.end > now }.sorted { $0.start < $1.start }.prefix(limit))
+    }
+
+    func when(now: Date, calendar: Calendar = .current) -> String {
+        let time = DateFormatter()
+        time.calendar = calendar
+        time.timeZone = calendar.timeZone
+        time.locale = calendar.locale ?? .current
+        time.dateStyle = .none
+        time.timeStyle = .short
+        let range = "\(time.string(from: start))–\(time.string(from: end))"
+        if start <= now { return "Now · until \(time.string(from: end))" }
+        let minutes = Int((start.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes <= 60 { return "In \(minutes) min · \(range)" }
+        if calendar.isDate(start, inSameDayAs: now) { return range }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(start, inSameDayAs: tomorrow) {
+            return "Tomorrow \(range)"
+        }
+        let day = DateFormatter()
+        day.calendar = calendar
+        day.timeZone = calendar.timeZone
+        day.locale = calendar.locale ?? .current
+        day.setLocalizedDateFormatFromTemplate("EEE")
+        return "\(day.string(from: start)) \(range)"
+    }
 }
 
 /// Finds the Apple Calendar event behind a detected call. Accounts added in
@@ -58,7 +104,58 @@ enum CalendarMatcher {
         return CalendarMatch(title: title.isEmpty ? "Call" : title, attendees: attendees(of: best))
     }
 
-    private enum Platform { case zoom, teams, meet, webex, slack }
+    /// Calls in the next day, including ones already under way.
+    static func upcoming(limit: Int = 3, now: Date = Date()) -> [UpcomingMeeting] {
+        guard hasAccess else { return [] }
+        let predicate = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(24 * 60 * 60), calendars: nil)
+        let meetings = store.events(matching: predicate)
+            .filter { !$0.isAllDay && $0.status != .canceled && !declined($0) }
+            .map { event -> UpcomingMeeting in
+                let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let match = CalendarMatch(title: title.isEmpty ? "Call" : title, attendees: attendees(of: event))
+                let platform = platform(for: event)
+                return UpcomingMeeting(
+                    id: (event.eventIdentifier ?? UUID().uuidString) + "@\(event.startDate.timeIntervalSince1970)",
+                    title: match.title,
+                    start: event.startDate,
+                    end: event.endDate,
+                    platformName: platform?.name,
+                    callApps: platform.map(callApps(for:)) ?? [],
+                    calendarColor: event.calendar?.cgColor,
+                    match: match,
+                    isCall: platform != nil || !match.attendees.isEmpty
+                )
+            }
+        return UpcomingMeeting.select(meetings, now: now, limit: limit)
+    }
+
+    private static func callApps(for platform: Platform) -> [String] {
+        switch platform {
+        case .zoom: return ["us.zoom.xos"]
+        case .teams: return ["com.microsoft.teams2", "com.microsoft.teams"]
+        case .webex: return ["com.cisco.webex.meetingmanager", "Cisco-Systems.Spark"]
+        case .slack: return ["com.tinyspeck.slackmacgap"]
+        case .meet:
+            let browser = URL(string: "https://meet.google.com")
+                .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
+                .flatMap { Bundle(url: $0)?.bundleIdentifier }
+            return browser.map { [$0] } ?? []
+        }
+    }
+
+    private enum Platform {
+        case zoom, teams, meet, webex, slack
+
+        var name: String {
+            switch self {
+            case .zoom: return "Zoom"
+            case .teams: return "Teams"
+            case .meet: return "Google Meet"
+            case .webex: return "Webex"
+            case .slack: return "Slack huddle"
+            }
+        }
+    }
 
     private static func platform(forApp app: WatchedApp) -> Platform? {
         switch app.callEndTarget.providerFamily {

@@ -110,6 +110,20 @@ let observed = collectCallEndProcessObservations(
 )
 check(observed?.map(\.bundleID) == ["us.zoom.xos"], "system services without an app ID, and processes that just exited, don't spoil the hang-up reading")
 check(observed?.first?.inputActive == true && observed?.first?.outputActive == false, "the call app's mic and speaker state is read")
+func meeting(_ title: String, _ start: Double, _ minutes: Double, call: Bool = true) -> UpcomingMeeting {
+    UpcomingMeeting(id: title, title: title, start: at(start), end: at(start + minutes * 60), platformName: nil, callApps: [],
+                    calendarColor: nil, match: CalendarMatch(title: title, attendees: []), isCall: call)
+}
+let agenda = [meeting("Later", 7200, 30), meeting("Focus time", 600, 60, call: false), meeting("Ended", -3600, 30),
+              meeting("Under way", -600, 30), meeting("Soon", 300, 30), meeting("Tomorrow", 90_000, 30)]
+check(UpcomingMeeting.select(agenda, now: at(0)).map(\.title) == ["Under way", "Soon", "Later"],
+      "upcoming meetings are the next three calls, soonest first, including one under way, without ended ones or focus time")
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+utc.locale = Locale(identifier: "en_GB")
+check(meeting("Under way", -600, 30).when(now: at(0), calendar: utc).hasPrefix("Now · until"), "a meeting under way says Now")
+check(meeting("Soon", 300, 30).when(now: at(0), calendar: utc).hasPrefix("In 5 min · "), "a meeting within the hour counts down")
+check(meeting("Tomorrow", 86_400, 30).when(now: at(0), calendar: utc).hasPrefix("Tomorrow "), "a meeting tomorrow says so")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

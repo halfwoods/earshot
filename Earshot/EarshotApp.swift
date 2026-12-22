@@ -77,6 +77,7 @@ private struct MenuContent: View {
 
     var body: some View {
         MenuPanel(model: model, actions: actions)
+            .onAppear(perform: state.panelOpened)
     }
 
     private var model: MenuPanelModel {
@@ -94,6 +95,7 @@ private struct MenuContent: View {
         model.notificationsOff = state.notificationsOff
         model.error = state.lastError
         model.needsFolder = state.settings.folderPath == nil
+        model.upcomingMeetings = state.upcomingMeetings
         model.recentCalls = state.recentCalls
         model.canCheckForUpdates = updater.canCheck
         return model
@@ -120,6 +122,7 @@ private struct MenuContent: View {
             stop: { state.stop() },
             viewTranscript: closingPanel { LiveTranscriptWindow.show(state: state) },
             copyTranscript: state.copyTranscriptSoFar,
+            transcribeMeeting: state.transcribe,
             openCall: { call in closingPanel { state.open(call) }() },
             openNotesFolder: closingPanel(state.openNotesFolder),
             turnOnNotifications: closingPanel(state.openNotificationSettings),
