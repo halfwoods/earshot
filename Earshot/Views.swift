@@ -239,17 +239,17 @@ struct ClaudeSection: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connect Earshot to Claude, then ask about your calls in your own words. Claude can list, read and search your transcripts. It can't change or delete them.")
+        VStack(alignment: .leading, spacing: 22) {
+            Text("Claude can find, read and search your calls, so you can ask about them in your own words. It can't change or delete anything.")
+                .foregroundStyle(.secondary)
 
-            GroupBox("1. Connect Claude") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Claude Desktop").font(.headline)
+            ClaudeStep(number: 1, title: "Connect Claude") {
+                ClaudeRow(title: "Claude Desktop", detail: desktopDetail) {
                     if addedToDesktop {
-                        Label("Connected. Quit and reopen Claude Desktop if Earshot doesn't show up yet.", systemImage: "checkmark.circle.fill")
+                        Label("Connected", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     } else {
-                        Button("Add Earshot to Claude Desktop") {
+                        Button("Add to Claude Desktop") {
                             do {
                                 try ClaudeConnection.addToClaudeDesktop()
                                 addedToDesktop = true
@@ -257,74 +257,64 @@ struct ClaudeSection: View {
                                 message = "Couldn't update Claude Desktop's settings: \(error.localizedDescription)"
                             }
                         }
-                        Text(ClaudeConnection.claudeDesktopInstalled
-                             ? "Then quit and reopen Claude Desktop."
-                             : "Claude Desktop isn't installed. You can add Earshot now and install it later.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                     }
-                    Divider()
-                    Text("Claude Code").font(.headline)
-                    Text("Run this once in Terminal:").font(.callout)
-                    copyable(ClaudeConnection.claudeCodeCommand, label: "Copy command")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
+                Divider()
+                ClaudeRow(title: "Claude Code", detail: "Paste the command into Terminal once.") {
+                    CopyButton(text: ClaudeConnection.claudeCodeCommand, label: "Copy command")
+                        .help(ClaudeConnection.claudeCodeCommand)
+                }
             }
 
-            GroupBox("2. Ask about your calls") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Start a new chat and ask anything, for example:").font(.callout)
-                    ForEach(ClaudeConnection.exampleQuestions, id: \.self) { question in
-                        HStack {
-                            Text("“\(question)”")
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            CopyButton(text: question, label: "Copy")
-                        }
-                    }
-                    Text("Claude finds the right calls by date, attendee or what was said. If it doesn't use Earshot, check that Earshot is turned on in the chat's connectors.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
-            }
-
-            GroupBox("3. Have Claude write notes for you (optional)") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("A scheduled task runs a prompt for you at set times, so notes appear without you asking.")
-                        .font(.callout)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("1. In Claude Desktop, open **Code** and start a session in your notes folder")
-                            + (folderName.map { Text(", ") + Text($0).bold() } ?? Text(""))
-                            + Text(".")
-                        Text("2. Copy one of the prompts below and send it.")
-                        Text("3. Ask Claude to “make this a scheduled task”.")
-                    }
+            ClaudeStep(number: 2, title: "Ask about your calls") {
+                Text("Start a new chat in Claude and ask, for example:")
                     .font(.callout)
-                    prompt("Meeting notes", detail: "Every weekday at 6 pm, writes a note for each new call with a summary, decisions and action items, in a “Meeting notes” folder.",
-                           text: ClaudeConnection.meetingNotesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder))
-                    prompt("People pages", detail: "Every Friday at 5 pm, keeps a page for each person in a “People” folder, listing the calls they were on.",
-                           text: ClaudeConnection.attendeesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder))
-                    Text("You can change the times or folders in the prompt before sending it. Scheduled tasks run while your Mac is awake and Claude is open.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary)
+                ForEach(ClaudeConnection.exampleQuestions.prefix(4), id: \.self) { question in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("“\(question)”")
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        CopyButton(text: question, label: "Copy", iconOnly: true)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
+                Text("If Claude doesn't look at your calls, check that Earshot is turned on under the chat's connectors.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
-            GroupBox("Without Claude") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Add a short summary to each note", isOn: $settings.addsSummaries)
-                        .disabled(summariesUnavailable != nil)
-                    Text(summariesUnavailable ?? "Written on this Mac by Apple Intelligence, with any action items. Claude's meeting notes are more thorough.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            ClaudeStep(number: 3, title: "Get notes written for you", optional: true) {
+                Text("Claude can turn your calls into notes on a schedule.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                ClaudeRow(title: "Meeting notes", detail: "Weekdays at 6 pm: a summary, decisions and action items for each call.") {
+                    CopyButton(text: ClaudeConnection.meetingNotesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy prompt")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
+                Divider()
+                ClaudeRow(title: "People pages", detail: "Fridays at 5 pm: a page for each person, listing your calls with them.") {
+                    CopyButton(text: ClaudeConnection.attendeesPrompt(obsidian: settings.usesObsidian, subfolder: settings.callsSubfolder), label: "Copy prompt")
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("To set one up").font(.callout.weight(.semibold))
+                    Text("1. Copy one of the prompts above.")
+                    Text("2. In Claude Desktop, open **Code** and choose your notes folder") + (folderName.map { Text(" (") + Text($0).bold() + Text(")") } ?? Text("")) + Text(".")
+                    Text("3. Paste the prompt, send it, and ask Claude to make it a scheduled task.")
+                    Text("It runs while your Mac is awake and Claude is open. Edit the times or folders in the prompt if you like.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+                }
+                .font(.callout)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No Claude?").font(.headline)
+                Toggle("Add a short summary to each note", isOn: $settings.addsSummaries)
+                    .disabled(summariesUnavailable != nil)
+                Text(summariesUnavailable ?? "Apple Intelligence writes it on your Mac, with any action items. Claude's notes are more thorough.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if let message {
@@ -333,29 +323,68 @@ struct ClaudeSection: View {
         }
     }
 
+    private var desktopDetail: String {
+        if addedToDesktop { return "Quit and reopen Claude Desktop if Earshot isn't there yet." }
+        return ClaudeConnection.claudeDesktopInstalled
+            ? "Then quit and reopen Claude Desktop."
+            : "Not installed yet. You can add Earshot now and install it later."
+    }
+
     private var folderName: String? {
         settings.folderPath.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
 
-    private func prompt(_ title: String, detail: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            Text(detail).font(.callout).foregroundStyle(.secondary)
-            copyable(text, label: "Copy prompt")
+    private var summariesUnavailable: String? { Summarizer.unavailableReason }
+}
+
+/// A numbered step of the Claude settings: a heading over a card.
+private struct ClaudeStep<Content: View>: View {
+    let number: Int
+    let title: String
+    var optional = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(number)")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Color.accentColor))
+                Text(title).font(.headline)
+                if optional {
+                    Text("Optional").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                content
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
         }
     }
+}
 
-    private var summariesUnavailable: String? { Summarizer.unavailableReason }
+/// A title and one line of explanation, with its action on the right.
+private struct ClaudeRow<Action: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let action: Action
 
-    private func copyable(_ text: String, label: String) -> some View {
-        HStack(alignment: .top) {
-            Text(text)
-                .font(.system(.caption, design: .monospaced))
-                .lineLimit(3)
-                .truncationMode(.tail)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            CopyButton(text: text, label: label)
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.medium)
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action
         }
     }
 }
@@ -363,14 +392,27 @@ struct ClaudeSection: View {
 private struct CopyButton: View {
     let text: String
     let label: String
+    var iconOnly = false
     @State private var copied = false
 
     var body: some View {
-        Button(copied ? "Copied" : label) {
-            ClaudeConnection.copy(text)
-            copied = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+        if iconOnly {
+            Button(action: copy) {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .frame(width: 16)
+            }
+            .buttonStyle(.borderless)
+            .help(copied ? "Copied" : label)
+            .accessibilityLabel(copied ? "Copied" : label)
+        } else {
+            Button(copied ? "Copied" : label, action: copy)
         }
+    }
+
+    private func copy() {
+        ClaudeConnection.copy(text)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
     }
 }
 
@@ -403,7 +445,7 @@ struct SettingsView: View {
             ScrollView { ClaudeSection(settings: settings).padding(20) }
                 .tabItem { Label("Claude", systemImage: "sparkles") }
         }
-        .frame(width: 560, height: 520)
+        .frame(width: 620, height: 620)
     }
 }
 

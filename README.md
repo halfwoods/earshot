@@ -80,7 +80,7 @@ Skip the `brew trust` step on Homebrew 6 or older.
 
 Earshot includes a read-only [MCP](https://modelcontextprotocol.io) server, so Claude can search and read your calls. It can't change, delete or send anything.
 
-- **Claude Desktop:** in Earshot, open **Settings → Claude → Add Earshot to Claude Desktop**, then restart Claude Desktop.
+- **Claude Desktop:** in Earshot, open **Settings → Claude** and add Earshot to Claude Desktop with one click, then restart Claude Desktop.
 - **Claude Code:** run
   ```bash
   claude mcp add --scope user earshot -- "/Applications/Earshot.app/Contents/MacOS/Earshot" --mcp
