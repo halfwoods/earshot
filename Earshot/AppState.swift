@@ -345,6 +345,13 @@ final class AppState: ObservableObject {
         open(note: call.url)
     }
 
+    /// The calls folder only exists after the first call, so fall back to its parent.
+    func openNotesFolder() {
+        guard let root = settings.folderPath else { return }
+        let folder = settings.callsFolder.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        NSWorkspace.shared.open(folder ?? URL(fileURLWithPath: root))
+    }
+
     /// Opens the note in Obsidian when it's inside the vault, and in the
     /// default Markdown app otherwise (including in folder mode).
     private func open(note: URL, heading: String? = nil) {

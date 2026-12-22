@@ -87,8 +87,7 @@ func framed(_ window: NSBitmapImageRep, dark: Bool) -> NSBitmapImageRep {
     return canvas
 }
 
-/// The menu during a call. The real one is a system menu, which can't be drawn
-/// offscreen, so this copies its items and the app's own menu-bar icon.
+/// The menu-bar panel during a call, under a copy of the menu bar.
 struct CallMenu: View {
     let dark: Bool
 
@@ -103,63 +102,46 @@ struct CallMenu: View {
                     .background(.primary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                 Image(systemName: "wifi")
                 Image(systemName: "battery.100")
-                Text("Fri 19 Dec  14:42")
+                // Real time, so the panel's "since" time matches the clock.
+                Text("Fri 19 Dec  \(Date().formatted(date: .omitted, time: .shortened))")
             }
             .font(.system(size: 13))
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, maxHeight: 26, alignment: .trailing)
             .background(.ultraThinMaterial)
-            menu.padding(.top, 30).padding(.trailing, 142)
+            MenuPanel(model: Self.sample, actions: MenuPanelActions())
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+                .padding(.top, 32).padding(.trailing, 92)
         }
-        .frame(width: 600, height: 350)
+        .frame(width: 600, height: 600)
     }
 
-    private var menu: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            item("Transcribing: Acme renewal, since 14:30", enabled: false)
-            item("You: 12 lines, them: 15. “Two years could work.”", enabled: false)
-            item("Pause")
-            item("Stop and save")
-            divider
-            Text("Recent calls").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 2)
-            item("Weekly check-in — 2026-12-18 10:00")
-            item("Pricing with Sam — 2026-12-17 16:15")
-            item("Onboarding: Northwind — 2026-12-16 13:30")
-            divider
-            item("Settings…", shortcut: "⌘,")
-            item("Set up Earshot…")
-            item("Check for updates…")
-            item("Quit Earshot", shortcut: "⌘Q")
-        }
-        .font(.system(size: 13))
-        .padding(5)
-        .frame(width: 330)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.primary.opacity(0.12)))
-        .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+    private static func call(_ title: String, _ date: String, _ start: String, _ duration: String) -> CallNote {
+        CallNote(url: URL(fileURLWithPath: "/\(title).md"), relativePath: "", title: title, date: date, start: start, duration: duration, app: "Zoom", attendees: [])
     }
 
-    private var divider: some View {
-        Rectangle().fill(.primary.opacity(0.12)).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 5)
-    }
-
-    private func item(_ title: String, enabled: Bool = true, shortcut: String? = nil) -> some View {
-        HStack {
-            Text(title).lineLimit(1)
-            Spacer()
-            if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
-        }
-        .foregroundStyle(enabled ? .primary : .secondary)
-        .padding(.horizontal, 10).padding(.vertical, 3)
-    }
+    private static let sample = MenuPanelModel(
+        call: .recording(title: "Acme renewal", since: Date().addingTimeInterval(-12 * 60 - 7), paused: false),
+        light: .transcribing,
+        myLines: 12,
+        theirLines: 15,
+        theirName: "Sam Lee",
+        lastLine: "Two years could work if the price holds.",
+        recentCalls: [
+            call("Weekly check-in", "2026-12-18", "10:00", "24 min"),
+            call("Pricing with Sam", "2026-12-17", "16:15", "38 min"),
+            call("Onboarding: Northwind", "2026-12-16", "13:30", "51 min"),
+        ]
+    )
 }
 
 @MainActor
 func renderMenu(appearance: NSAppearance.Name, to url: URL) throws {
     NSApp.appearance = NSAppearance(named: appearance)
     let dark = appearance == .darkAqua
-    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: 350), styleMask: [.borderless], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = NSHostingView(rootView: CallMenu(dark: dark).environment(\.colorScheme, dark ? .dark : .light))
     window.orderFrontRegardless()
     RunLoop.main.run(until: Date().addingTimeInterval(1))

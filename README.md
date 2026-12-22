@@ -31,14 +31,14 @@ Earshot notices when a call starts, transcribes both sides on your Mac,<br>and s
 - **Works with** Zoom, Teams, Webex, Slack, FaceTime, Phone, WhatsApp, Signal, Discord, Telegram, Google Meet and other browser calls, and dialers like Aircall, Dialpad and RingCentral.
 - **Private.** No audio is saved, and there's no account, server or analytics.
 - **Fits your notes.** In Obsidian, attendees become `[[links]]`, so each person's page lists your calls with them.
-- **Read it live.** View or copy the transcript so far from the menu bar, mid-call.
+- **Read it live.** Open or copy the transcript so far from the menu bar, mid-call.
 - **Doesn't lose calls.** Pause anything you want off the record. If Earshot or your Mac crashes mid-call, the transcript is recovered.
 - **Works with Claude.** Ask Claude about your calls, or have it write meeting notes for you.
 
 <table>
   <tr>
     <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/notes-dark.png"><img src=".github/assets/notes-light.png" alt="Choosing where to save notes: an Obsidian vault or a folder"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/menu-dark.png"><img src=".github/assets/menu-light.png" alt="Earshot's menu during a call: what it's transcribing, the latest line it heard, Pause, Stop and save, and recent calls"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/menu-dark.png"><img src=".github/assets/menu-light.png" alt="Earshot's menu-bar panel during a call: a live timer, who has spoken, the latest line, buttons to pause, view or copy the transcript, Stop and save, and recent calls"></picture></td>
     <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/claude-dark.png"><img src=".github/assets/claude-light.png" alt="Connecting Claude"></picture></td>
   </tr>
   <tr>
@@ -130,16 +130,16 @@ The MCP tools are `list_calls` (filter by date or attendee), `get_call`, `search
 
 | Menu-bar icon | Meaning |
 |---|---|
-| 🔵 Blue | A call was detected. The menu offers **Transcribe this call**, in case you missed the notification. |
-| 🟢 Green | Transcribing. The menu shows the latest line it heard. |
+| 🔵 Blue | A call was detected. The menu offers **Transcribe**, in case you missed the notification. |
+| 🟢 Green | Transcribing. The menu shows a timer, how much each person has said, and the latest line it heard. |
 | 🟠 Orange | Paused. The note marks the gap. |
 | 🔴 Red | Nothing heard for the first minute, or Apple's speech recognition stopped. |
 
-- **View transcript so far…** in the menu opens a window that shows each person's lines as they're heard, with Pause and Copy buttons. **Copy transcript so far** puts it on the clipboard, ready to paste into Claude or a message.
+- **Transcript** in the menu opens a window that shows each person's lines as they're heard, with Pause and Copy buttons. **Copy** puts the transcript so far on the clipboard, ready to paste into Claude or a message.
 - Earshot stops by itself when the call app hangs up (or quits, or lets go of the microphone and the other side goes quiet), then shows **Call saved** with buttons to view the summary, the transcript, or the file in Finder. **Stop and save** in the menu works at any time.
 - Didn't get asked? Choose **Transcribe now** in the menu. If Earshot's notifications are off, the menu says so.
 - **Not now** skips that call. Earshot waits a minute before asking about the same app again (five for a browser). WhatsApp, Signal, Discord, Telegram, FaceTime and Phone only count while they're the app in front, since they also record voice messages.
-- The menu lists your five most recent calls.
+- The menu lists your recent calls, and **Show all** opens the notes folder.
 - Want Earshot in the Dock too? Turn on **Settings → General → Show Earshot in the Dock**. Clicking its Dock icon opens Settings.
 
 </details>

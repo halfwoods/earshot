@@ -63,6 +63,7 @@ struct EarshotApp: App {
             MenuBarIcon(light: state.light, isBusy: state.phase != .watching)
                 .modifier(KeepsSettingsOpener())
         }
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView(settings: state.settings, updates: Binding(get: { updater.automatic }, set: { updater.automatic = $0 }))
@@ -75,74 +76,66 @@ private struct MenuContent: View {
     @ObservedObject var updater: Updater
 
     var body: some View {
+        MenuPanel(model: model, actions: actions)
+    }
+
+    private var model: MenuPanelModel {
+        let progress = state.progress
+        var model = MenuPanelModel(call: call, light: state.light)
+        model.myLines = progress.myLines
+        model.theirLines = progress.theirLines
+        model.theirName = state.otherPersonName ?? Speaker.them.rawValue
+        model.lastLine = progress.lastLine
+        if progress.recognizerFailed {
+            model.warning = "Apple Speech stopped. Stop and start again to continue."
+        } else if state.heardNothing {
+            model.warning = "Nothing heard yet. Check your microphone and sound output."
+        }
+        model.notificationsOff = state.notificationsOff
+        model.error = state.lastError
+        model.needsFolder = state.settings.folderPath == nil
+        model.recentCalls = state.recentCalls
+        model.canCheckForUpdates = updater.canCheck
+        return model
+    }
+
+    private var call: MenuPanelModel.Call {
         switch state.phase {
         case .watching:
-            if let prompt = state.detectedPrompt {
-                Text(prompt.title)
-                Button("Transcribe this call") { state.answer(prompt, transcribe: true) }
-                Button("Not now") { state.answer(prompt, transcribe: false) }
-            } else {
-                Text("Watching for calls")
-                Button("Transcribe now") { state.transcribeNow() }
-            }
-        case .starting:
-            Text("Starting…")
-        case .recording(let title, let since):
-            Text("\(state.isPaused ? "Paused" : "Transcribing"): \(title), since \(since.formatted(date: .omitted, time: .shortened))")
-            Text(status)
-            Button("View transcript so far…") { LiveTranscriptWindow.show(state: state) }
-            Button("Copy transcript so far") { state.copyTranscriptSoFar() }
-                .disabled(state.progress.myLines + state.progress.theirLines == 0)
-            Button(state.isPaused ? "Resume" : "Pause") { state.togglePause() }
-            Button("Stop and save") { state.stop() }
-        case .saving:
-            Text("Saving note…")
+            if let prompt = state.detectedPrompt { return .detected(title: prompt.title) }
+            return .idle
+        case .starting: return .starting
+        case .recording(let title, let since): return .recording(title: title, since: since, paused: state.isPaused)
+        case .saving: return .saving
         }
-
-        if state.notificationsOff {
-            Divider()
-            Text("Earshot's notifications are off")
-            Button("Turn them on to hear about calls…") { state.openNotificationSettings() }
-        }
-        if let error = state.lastError {
-            Divider()
-            Text(error)
-        }
-        if !state.recentCalls.isEmpty {
-            Divider()
-            Section("Recent calls") {
-                ForEach(state.recentCalls, id: \.url) { call in
-                    Button(label(for: call)) { state.open(call) }
-                }
-            }
-        }
-
-        Divider()
-        if state.settings.folderPath == nil {
-            Text("Choose where to save notes in Settings")
-        }
-        Button("Settings…") { AppDelegate.showSettings() }
-            .keyboardShortcut(",")
-        Button("Set up Earshot…") { SetupWindow.show(state: state) }
-        Button("Check for updates…") { updater.check() }
-            .disabled(!updater.canCheck)
-        Button("Quit Earshot") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
     }
 
-    private var status: String {
-        let progress = state.progress
-        if progress.recognizerFailed { return "Apple Speech stopped. Stop and start again to continue." }
-        if state.heardNothing { return "Nothing heard yet. Check your microphone and sound output." }
-        guard let line = progress.lastLine else { return "Listening…" }
-        return "You: \(progress.myLines) lines, \(state.otherPersonName ?? "them"): \(progress.theirLines). “\(shortened(line))”"
+    private var actions: MenuPanelActions {
+        let prompt = state.detectedPrompt
+        return MenuPanelActions(
+            transcribeDetected: { if let prompt { state.answer(prompt, transcribe: true) } },
+            dismissDetected: { if let prompt { state.answer(prompt, transcribe: false) } },
+            transcribeNow: state.transcribeNow,
+            togglePause: state.togglePause,
+            stop: { state.stop() },
+            viewTranscript: closingPanel { LiveTranscriptWindow.show(state: state) },
+            copyTranscript: state.copyTranscriptSoFar,
+            openCall: { call in closingPanel { state.open(call) }() },
+            openNotesFolder: closingPanel(state.openNotesFolder),
+            turnOnNotifications: closingPanel(state.openNotificationSettings),
+            settings: closingPanel(AppDelegate.showSettings),
+            setUp: closingPanel { SetupWindow.show(state: state) },
+            checkForUpdates: closingPanel(updater.check),
+            quit: { NSApp.terminate(nil) }
+        )
     }
 
-    private func label(for call: CallNote) -> String {
-        "\(shortened(call.title)) — \(call.date) \(call.start)"
-    }
-
-    private func shortened(_ text: String) -> String {
-        text.count > 40 ? text.prefix(39).trimmingCharacters(in: .whitespaces) + "…" : text
+    /// The panel stays open after a click, so close it before showing
+    /// another window or app in front.
+    private func closingPanel(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            (NSApp.windows.first { $0.className.contains("MenuBarExtra") && $0.isVisible } ?? NSApp.keyWindow)?.close()
+            action()
+        }
     }
 }
