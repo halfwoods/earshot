@@ -149,12 +149,17 @@ final class AppState: ObservableObject {
 
     /// Started from an upcoming meeting in the menu, so the note uses that
     /// invite even when the call starts early or late. The meeting's call app
-    /// is watched for the hang-up when no app is using the mic yet.
+    /// is watched for the hang-up when no app is using the mic yet. The call
+    /// is joined too when the invite has a link.
     func transcribe(_ meeting: UpcomingMeeting) {
         let app = CallDetector.shared.likelyCallApp ?? meeting.callApps
             .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
             .lazy.compactMap(WatchedApp.named).first
         startTranscribing(app: app, calendar: meeting.match)
+        if let link = meeting.joinURL {
+            let appLink = CalendarMatcher.appLink(for: link).flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) == nil ? nil : $0 }
+            NSWorkspace.shared.open(appLink ?? link)
+        }
     }
 
     private func startTranscribing(app: WatchedApp?, calendar chosen: CalendarMatch? = nil) {

@@ -331,7 +331,7 @@ private struct MeetingRow: View {
                 }
                 Spacer(minLength: 0)
                 if hovering {
-                    Label("Transcribe", systemImage: "record.circle")
+                    Label(meeting.joinURL == nil ? "Transcribe" : "Join and transcribe", systemImage: meeting.joinURL == nil ? "record.circle" : "video.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
@@ -345,7 +345,9 @@ private struct MeetingRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Start transcribing “\(meeting.title)” now")
+        .help(meeting.joinURL == nil
+            ? "Start transcribing “\(meeting.title)” now"
+            : "Join “\(meeting.title)” in \(meeting.platformName ?? "its app") and start transcribing")
         .onHover { hovering = $0 }
     }
 }

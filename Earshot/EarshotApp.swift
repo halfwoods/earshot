@@ -122,7 +122,10 @@ private struct MenuContent: View {
             stop: { state.stop() },
             viewTranscript: closingPanel { LiveTranscriptWindow.show(state: state) },
             copyTranscript: state.copyTranscriptSoFar,
-            transcribeMeeting: state.transcribe,
+            // Joining brings the call app forward, so the panel closes first.
+            transcribeMeeting: { meeting in
+                if meeting.joinURL == nil { state.transcribe(meeting) } else { closingPanel { state.transcribe(meeting) }() }
+            },
             openCall: { call in closingPanel { state.open(call) }() },
             openNotesFolder: closingPanel(state.openNotesFolder),
             turnOnNotifications: closingPanel(state.openNotificationSettings),

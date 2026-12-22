@@ -139,7 +139,7 @@ The MCP tools are `list_calls` (filter by date or attendee), `get_call`, `search
 - Earshot stops by itself when the call app hangs up (or quits, or lets go of the microphone and the other side goes quiet), then shows **Call saved** with buttons to view the summary, the transcript, or the file in Finder. **Stop and save** in the menu works at any time.
 - Didn't get asked? Choose **Transcribe now** in the menu. If Earshot's notifications are off, the menu says so.
 - **Not now** skips that call. Earshot waits a minute before asking about the same app again (five for a browser). WhatsApp, Signal, Discord, Telegram, FaceTime and Phone only count while they're the app in front, since they also record voice messages.
-- The menu lists your next three meetings from the calendar. Click one to start transcribing it, with that invite's title and attendees in the note.
+- The menu lists your next three meetings from the calendar. Click one to join it in Zoom, Teams, Google Meet, Webex or Slack and start transcribing, with that invite's title and attendees in the note. Meetings without a call link just start transcribing.
 - The menu lists your recent calls, and **Show all** opens the notes folder.
 - Want Earshot in the Dock too? Turn on **Settings → General → Show Earshot in the Dock**. Clicking its Dock icon opens Settings.
 

@@ -124,6 +124,17 @@ utc.locale = Locale(identifier: "en_GB")
 check(meeting("Under way", -600, 30).when(now: at(0), calendar: utc).hasPrefix("Now · until"), "a meeting under way says Now")
 check(meeting("Soon", 300, 30).when(now: at(0), calendar: utc).hasPrefix("In 5 min · "), "a meeting within the hour counts down")
 check(meeting("Tomorrow", 86_400, 30).when(now: at(0), calendar: utc).hasPrefix("Tomorrow "), "a meeting tomorrow says so")
+check(CalendarMatcher.joinURL(in: [nil, "Room 4", "Join: https://us02web.zoom.us/j/8812345678?pwd=abc123 or dial in"])?.absoluteString
+      == "https://us02web.zoom.us/j/8812345678?pwd=abc123", "the Zoom link is found in an invite's notes")
+check(CalendarMatcher.joinURL(in: ["https://example.com/agenda", "https://meet.google.com/abc-defg-hij"])?.host == "meet.google.com",
+      "an agenda link isn't taken for the call link")
+check(CalendarMatcher.joinURL(in: ["https://app.slack.com/client/T1/C2", "See https://evil.zoom.us.example.com/j/1"]) == nil,
+      "a Slack channel or a look-alike host isn't a call link")
+check(CalendarMatcher.appLink(for: URL(string: "https://us02web.zoom.us/j/8812345678?pwd=abc123")!)?.absoluteString
+      == "zoommtg://zoom.us/join?action=join&confno=8812345678&pwd=abc123", "a Zoom link opens the Zoom app")
+check(CalendarMatcher.appLink(for: URL(string: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0")!)?.scheme == "msteams",
+      "a Teams link opens the Teams app")
+check(CalendarMatcher.appLink(for: URL(string: "https://meet.google.com/abc-defg-hij")!) == nil, "a Meet link stays in the browser")
 
 // Echo filter: a Me line repeating a nearby Them line is dropped; real replies stay
 let echoInput = [

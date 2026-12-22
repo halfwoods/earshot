@@ -23,6 +23,8 @@ struct UpcomingMeeting: Equatable, Identifiable {
     let platformName: String?
     /// Apps that could run the call, most likely first, for hang-up detection.
     let callApps: [String]
+    /// The invite's Zoom, Teams, Meet, Webex or Slack link.
+    var joinURL: URL? = nil
     let calendarColor: CGColor?
     let match: CalendarMatch
     /// A call link or someone else invited; a block of focus time is neither.
@@ -121,12 +123,54 @@ enum CalendarMatcher {
                     end: event.endDate,
                     platformName: platform?.name,
                     callApps: platform.map(callApps(for:)) ?? [],
+                    joinURL: joinURL(in: [event.url?.absoluteString, event.location, event.notes]),
                     calendarColor: event.calendar?.cgColor,
                     match: match,
                     isCall: platform != nil || !match.attendees.isEmpty
                 )
             }
         return UpcomingMeeting.select(meetings, now: now, limit: limit)
+    }
+
+    private static let callHosts = ["zoom.us", "teams.microsoft.com", "teams.live.com", "meet.google.com", "webex.com", "slack.com"]
+
+    /// The first call link in an invite's URL, location or notes.
+    static func joinURL(in fields: [String?]) -> URL? {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+        for field in fields.compactMap({ $0 }) {
+            let links = detector.matches(in: field, range: NSRange(field.startIndex..., in: field)).compactMap(\.url)
+            if let link = links.first(where: { link in
+                guard let host = link.host?.lowercased(), link.scheme?.lowercased() == "https" else { return false }
+                return callHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+                    && (!host.hasSuffix("slack.com") || link.path.contains("huddle"))
+            }) {
+                return link
+            }
+        }
+        return nil
+    }
+
+    /// Zoom and Teams links open their desktop app straight away with their
+    /// own schemes, skipping the browser page that asks to open the app.
+    static func appLink(for link: URL) -> URL? {
+        guard let host = link.host?.lowercased() else { return nil }
+        if host == "zoom.us" || host.hasSuffix(".zoom.us") {
+            let parts = link.pathComponents
+            guard let index = parts.firstIndex(of: "j"), index + 1 < parts.count else { return nil }
+            var components = URLComponents(string: "zoommtg://zoom.us/join")!
+            var query = [URLQueryItem(name: "action", value: "join"), URLQueryItem(name: "confno", value: parts[index + 1])]
+            if let password = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "pwd" })?.value {
+                query.append(URLQueryItem(name: "pwd", value: password))
+            }
+            components.queryItems = query
+            return components.url
+        }
+        if host == "teams.microsoft.com" || host == "teams.live.com" {
+            var components = URLComponents(url: link, resolvingAgainstBaseURL: false)
+            components?.scheme = "msteams"
+            return components?.url
+        }
+        return nil
     }
 
     private static func callApps(for platform: Platform) -> [String] {
